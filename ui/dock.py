@@ -9,21 +9,17 @@ from PySide6.QtGui import QCursor
 class DockUI(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        # self.resize(400, 300)
-
         self._layout_main = QVBoxLayout(self)
 
-
-
-        self._frame_layout = QFormLayout(self)
-
-        # self._label_title = QLabel('Title')
-        self._label_tags = QLabel('Tag')
+        # self._form_layout = QFormLayout(self)
+        self._title_widget = QWidget()
+        # self._label_tags = QLabel('Tag')
         self._line_edit_title = QLineEdit()
         self._line_edit_tags = QLineEdit()
+        self._line_edit_title.setPlaceholderText("Title")
 
         # self._frame_layout.addRow(self._label_title, self._line_edit_title)
-        self._frame_layout.addRow(self._label_tags, self._line_edit_tags)
+        # self._form_layout.addRow(self._label_tags, self._line_edit_tags)
 
         self._layout_create = QVBoxLayout()
         self._btn_create_dock = QPushButton('Create Dock')
@@ -63,12 +59,13 @@ class DockUI(QDialog):
         self._line_edit_title.setFixedHeight(24)
 
         self._layout_main.addWidget(self._line_edit_title)
-        self._layout_main.addLayout(self._frame_layout)
+        # self._layout_main.addLayout(self._form_layout)
         main_spacer = QSpacerItem(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._layout_main.addItem(main_spacer)
         self._layout_main.addLayout(self._h_layout)
 
         self._set_properties()
+        self._set_stylesheet()
 
     def _set_properties(self):
         self._btn_self.setCheckable(True)
@@ -79,9 +76,10 @@ class DockUI(QDialog):
         self._layout_nodes.setSpacing(0)
         self._line_edit_title.setFocus()
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
-        # self._label_title.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
-        self._label_tags.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
         self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 20))
+
+    def _set_stylesheet(self):
+        self.setStyleSheet("QDialog{border: 1px solid #ffffff;border-radius: 5px;}")
 
 
 if __name__ == '__main__':
