@@ -188,7 +188,7 @@ class DockDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class PlugUI(QDialog):
+class PlugUI(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._layout_main = QVBoxLayout(self)
@@ -227,6 +227,7 @@ class PlugUI(QDialog):
         )
         tag_widget = QWidget()
         self.tag_scroll.setWidget(tag_widget)
+        self.tag_scroll.setFixedHeight(50)
 
         self._layout_tags = QHBoxLayout(tag_widget)
         self._layout_main.addWidget(self.tag_scroll)
@@ -244,11 +245,10 @@ class PlugUI(QDialog):
         self.tag_buttons = []
 
     def _set_properties(self):
-        self.resize(480, 350)
         self._search.setFocus()
         self._search.setPlaceholderText("Search dock title or type #tag ...")
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
-        self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 20))
+        # self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
+        # self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 20))
 
     def _set_stylesheet(self):
         self.setStyleSheet(
@@ -313,7 +313,6 @@ class PlugUI(QDialog):
     def on_item_selected(self, index):
         name = index.data(DockListModel.NameRole)
         print(f"Connecting Wired to Anchor: {name}")
-        self.accept()
 
 
 class AnchorItem:
