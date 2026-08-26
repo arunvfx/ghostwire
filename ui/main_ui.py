@@ -55,7 +55,6 @@ class DockAndPlug(QDialog):
         # self.resize(400, 300)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
         self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 40))
 
     def set_mode(self, mode_type: str):

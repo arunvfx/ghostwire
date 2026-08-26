@@ -21,15 +21,11 @@ class DockUI(QWidget):
 
         self._layout_main.addWidget(header)
 
-        # self._form_layout = QFormLayout(self)
         self._title_widget = QWidget()
-        # self._label_tags = QLabel('Tag')
         self.line_edit_title = QLineEdit()
         self.line_edit_tags = QLineEdit()
         self.line_edit_title.setPlaceholderText("Title")
-
-        # self._frame_layout.addRow(self._label_title, self.line_edit_title)
-        # self._form_layout.addRow(self._label_tags, self.line_edit_tags)
+        self.line_edit_tags.setPlaceholderText("add tags")
 
         self._layout_create = QVBoxLayout()
         self.btn_create_dock = QPushButton('Create Dock')
@@ -47,18 +43,17 @@ class DockUI(QWidget):
 
         self._layout_nodes = QVBoxLayout()
         self.btn_self = QPushButton('Self')
-        self.btn_noop = QPushButton('NoOp')
+        # self.btn_noop = QPushButton('NoOp')
         self.btn_dot = QPushButton('Dot')
         self._layout_nodes.addWidget(self.btn_self)
-        self._layout_nodes.addWidget(self.btn_noop)
+        # self._layout_nodes.addWidget(self.btn_noop)
         self._layout_nodes.addWidget(self.btn_dot)
         nodes_spacer = QSpacerItem(20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
         self._layout_nodes.addItem(nodes_spacer)
 
         self.btn_group = QButtonGroup()
         self.btn_group.addButton(self.btn_self, id=1)
-        self.btn_group.addButton(self.btn_noop, id=2)
-        self.btn_group.addButton(self.btn_dot, id=3)
+        self.btn_group.addButton(self.btn_dot, id=2)
 
         self._h_layout = QHBoxLayout()
         self._h_layout.addLayout(self._layout_create)
@@ -69,6 +64,7 @@ class DockUI(QWidget):
         self.line_edit_title.setFixedHeight(24)
 
         self._layout_main.addWidget(self.line_edit_title)
+        self._layout_main.addWidget(self.line_edit_tags)
         # self._layout_main.addLayout(self._form_layout)
         main_spacer = QSpacerItem(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._layout_main.addItem(main_spacer)
@@ -79,7 +75,6 @@ class DockUI(QWidget):
     def _set_properties(self):
         self.btn_self.setCheckable(True)
         self.btn_dot.setCheckable(True)
-        self.btn_noop.setCheckable(True)
         self.btn_self.setChecked(True)
         self._layout_create.setSpacing(0)
         self._layout_nodes.setSpacing(0)
