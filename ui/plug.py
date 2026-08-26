@@ -3,24 +3,20 @@ import sys
 from PySide6.QtCore import (
     QAbstractListModel,
     QModelIndex,
-    QPoint,
     QRect,
     QSize,
     QSortFilterProxyModel,
     Qt,
 )
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
-    QDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListView,
     QPushButton,
     QScrollArea,
-    QSpacerItem,
     QStyle,
     QStyledItemDelegate,
     QVBoxLayout,
@@ -53,7 +49,7 @@ class DockListModel(QAbstractListModel):
         dock = self._docks[index.row()]
 
         if role == self.NameRole or role == Qt.ItemDataRole.DisplayRole:
-            return dock.name
+            return dock.dock_name
         elif role == self.NodeTypeRole:
             return dock.node_type
         elif role == self.TagsRole:

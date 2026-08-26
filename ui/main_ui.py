@@ -18,17 +18,6 @@ class AnchorItem:
         self.linked_count = linked_count
 
 
-raw_docks = [
-    AnchorItem("beauty_pass", "Merge2", ["Foreground Comp", "Cleanup"], 3),
-    AnchorItem("cam_main", "Camera2", ["Camera", "Setup"], 5),
-    AnchorItem("specular", "Grade", ["Color", "Foreground Comp"], 2),
-    AnchorItem("crypto_matte", "Cryptomatte", ["Channel", "Cleanup"], 4),
-    AnchorItem("deep_holdout", "DeepMerge", ["Deep", "Cleanup"], 1),
-    AnchorItem("geo_scene", "Scene", ["3D", "Setup"], 2),
-    AnchorItem("grade_final", "ColorCorrect", ["Color", "Grade"], 6),
-]
-
-
 class DockAndPlug(QDialog):
     def __init__(self, parent=None):
         super(DockAndPlug, self).__init__(parent)
@@ -48,8 +37,6 @@ class DockAndPlug(QDialog):
 
         self._set_properties()
         self._set_stylesheet()
-
-        self.plug.load_data(raw_docks)
 
     def _set_properties(self):
         # self.resize(400, 300)

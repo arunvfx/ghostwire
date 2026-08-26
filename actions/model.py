@@ -9,16 +9,73 @@ import nuke
 
 import constants
 
+lock_callback = False
+
+docks_cache = None
+
+if docks_cache not in globals():
+    docks_cache = {}
+
+
+def rebuild_dock_cache():
+    """Rebuilds the global dock cache from scratch."""
+    global docks_cache
+    new_cache = {}
+
+    for node in nuke.allNodes():
+        identifier = node.knob("identifier")
+        if identifier and identifier.value() == constants.Identifier.DOCK:
+            did_knob = node.knob("dock_id")
+            if did_knob and did_knob.value():
+                new_cache[did_knob.value()] = node
+
+    docks_cache = new_cache
+
+
+def is_node_valid(node: nuke.Node) -> bool:
+    """Safely checks if a Nuke node C++ object is still valid and alive in the DAG."""
+    if not node:
+        return False
+    try:
+        # Accessing node.name() raises RuntimeError if the C++ object was deleted
+        name = node.name()
+        # Verify the node in the DAG matches the object reference
+        return nuke.toNode(name) == node
+    except RuntimeError:
+        return False
+
+
+def find_dock_by_id(dock_id: str) -> Dock | None:
+    """Fast O(1) dock lookup with automatic cache invalidation and rebuild."""
+    if not dock_id:
+        return None
+
+    node = docks_cache.get(dock_id)
+
+    # 1. Fast path: Node exists in cache and is alive
+    if is_node_valid(node):
+        return _node_to_dock(node)
+
+    # 2. Cache miss or stale reference: Rebuild cache once and retry
+    rebuild_dock_cache()
+
+    node = docks_cache.get(dock_id)
+    if is_node_valid(node):
+        return _node_to_dock(node)
+
+    return None
+
 
 @dataclass(kw_only=True)
 class Dock:
     dock_id: str
     dock_name: str
-    tags: str
     backdrop: str
     node_type: str
     color: int = 0
+    tags: list = field(default_factory=list)
     linked_count: int = 0
+    node: nuke.Node = None
 
 
 @lru_cache(28)
@@ -52,7 +109,7 @@ def tag_by_class(node_class: str) -> str | None:
 
 
 def get_selected_node():
-    return nuke.selectedNode()
+    return nuke.selectedNodes()
 
 
 def is_dock_active(node):
@@ -60,6 +117,20 @@ def is_dock_active(node):
         node.knob("identifier")
         and node.knob("identifier").value() == constants.Identifier.DOCK
     )
+
+
+def find_dock_by_id(dock_id: str) -> Dock | None:
+    for node in nuke.allNodes():
+        identifier = node.knob("identifier")
+        if not identifier or identifier.value() != constants.Identifier.DOCK:
+            continue
+
+        d_id = node.knob("dock_id")
+        if d_id and d_id.value == dock_id:
+            return
+        if dock.dock_id == dock_id:
+            return dock
+    return None
 
 
 def _create_dot_node(node: nuke.Node, ypos: int = 100) -> nuke.Node:
@@ -80,11 +151,11 @@ def _create_dot_node(node: nuke.Node, ypos: int = 100) -> nuke.Node:
 
 
 def create_dock(title: str, tag: str, id_checked: int = 1):
-    selected_node = get_selected_node()
-    if not selected_node:
+    selected_nodes = get_selected_node()
+    if not selected_nodes:
         nuke.message("Select the node to dock!")
         return None
-
+    selected_node = selected_nodes[-1]
     node_name = selected_node.name()
     dock_exists, dock_node = is_dock_exists(node_name)
     if dock_exists:
@@ -129,9 +200,17 @@ def create_plug_from_dock_node(dock_node: nuke.Node):
             continue
         dot_node[knob_name].setValue(dock_node[knob_name].value())
     dot_node["autolabel"].setValue("nuke.thisNode().input(0)['dock_name'].value()")
+    dot_node["onDestroy"].setValue("from actions import model;model.on_destroy_plug()")
     dot_node["hide_input"].setValue(True)
 
+    dot_node['knobChanged'].setValue("from actions import model;model.on_plug_knob_changed()")
+    dock_node['linked_count'].setValue(dock_node['linked_count'].value() + 1)
     return dot_node
+
+
+def on_destroy_plug():
+    in_node = nuke.thisNode().input(0)
+    in_node['linked_count'].setValue(in_node['linked_count'].value() - 1)
 
 
 def create_dock_and_plug(title: str, tag: str, id_checked: int = 1):
@@ -145,12 +224,14 @@ def knobs_to_add(node: nuke.Node) -> None:
     node.addKnob(tab)
 
     for knob_name, label in constants.DEFAULT_KNOBS_TO_ADD.items():
-        knob = nuke.String_Knob(knob_name, label)
+        if knob_name == 'linked_count':
+            knob = nuke.Int_Knob(knob_name, label)
+        else:
+            knob = nuke.String_Knob(knob_name, label)
         node.addKnob(knob)
 
 
 def all_docks():
-    # docks = []
     for node in nuke.allNodes():
         identifier = node.knob("identifier")
         dock_name = node.knob("dock_name")
@@ -164,12 +245,12 @@ def all_docks():
             dock_id=node["dock_id"].value(),
             dock_name=node["dock_name"].value(),
             node_type=node["node_type"].value(),
-            tags=node["tags"].value(),
+            tags=list(map(str.strip, node["tags"].value().split(','))),
             backdrop=node["backdrop_name"].value(),
             color=node["color"].value(),
-            linked_count=0,
+            linked_count=node["linked_count"].value(),
+            node=node,
         )
-        # docks.append(dock)
 
         yield dock
 
@@ -183,12 +264,12 @@ def is_dock_exists(node_name: str):
 
 
 def set_dock_knob(
-    node: nuke.Node,
-    title: str,
-    tag: str,
-    node_type: str,
-    backdrop: str = "",
-    tile_color: str = "0",
+        node: nuke.Node,
+        title: str,
+        tag: str,
+        node_type: str,
+        backdrop: str = "",
+        tile_color: str = "0",
 ) -> None:
     node["dock_id"].setValue(uuid.uuid4().hex)
     node["identifier"].setValue(constants.Identifier.DOCK.value)
@@ -209,43 +290,78 @@ def on_plug_knob_changed():
     if not nuke.GUI:
         return
 
+    global lock_callback
+    if lock_callback:
+        return
+
+    knob = nuke.thisKnob()
+    knob_name = knob.name()
+
+    if knob_name in ("xpos", "ypos", "selected"):
+        return
+    print('plug_knob_changed')
+
     try:
+
+        lock_callback = True
         node = nuke.thisNode()
-        knob = nuke.thisKnob()
-        knob_name = knob.name()
 
         if knob_name == "tile_color":
             color = node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
             node["color"].setValue(str(color))
-            node["note_font_color"].setValue(color)
+            return
 
-        in_node = node.input(0)
-        color = in_node["tile_color"].value() or nuke.defaultNodeColor(in_node.Class())
-        node["tile_color"].setValue(color)
-        node["note_font_color"].setValue(color)
-        node["color"].setValue(str(color) or "0")
-        node["dock_name"].setValue(in_node.name())
+        if knob_name in ("inputChange", "dock_id"):
+            in_node = node.input(0)
+            if not in_node:
+                dock = find_dock_by_id(node['dock_id'].value())
+                if not dock:
+                    return
+                node.setInput(0, dock.node)
+                in_node = dock.node
+            if in_node:
+                if node["tile_color"].value() != in_node["tile_color"].value():
+                    color = in_node["color"].value() or nuke.defaultNodeColor(in_node.Class())
+                    node["tile_color"].setValue(int(color))
+                    node["color"].setValue(str(color) or "0")
+
+                if node["dock_name"].value() != in_node["dock_name"].value():
+                    node["dock_name"].setValue(in_node['dock_name'].value())
 
     except Exception:
         print("Failed to do knob_change")
+
+    finally:
+        lock_callback = False
 
 
 def on_dock_knob_changed():
     if not nuke.GUI:
         return
 
-    try:
-        node = nuke.thisNode()
-        knob = nuke.thisKnob()
-        knob_name = knob.name()
-        is_dock_dot = node.Class() == "Dot"
+    global lock_callback
+    if lock_callback:
+        return
 
+    knob = nuke.thisKnob()
+    knob_name = knob.name()
+    if knob_name in ("xpos", "ypos", "selected"):
+        return
+    node = nuke.thisNode()
+
+    try:
+        lock_callback = True
+
+        if knob_name in ("xpos", "ypos", "selected"):
+            return
+
+        is_dock_dot = node.Class() == "Dot"
         if knob_name == "name":
             node["dock_name"].setValue(node.name())
         if knob_name == "tile_color":
             color = node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
             node["color"].setValue(str(color))
-            node["note_font_color"].setValue(color)
+            return
 
         if is_dock_dot:
             in_node = node.input(0)
@@ -253,8 +369,10 @@ def on_dock_knob_changed():
                 in_node.Class()
             )
             node["tile_color"].setValue(color)
-            node["note_font_color"].setValue(color)
             node["color"].setValue(str(color) or "0")
             node["dock_name"].setValue(in_node.name())
     except Exception:
         print("Failed to do knob_change")
+
+    finally:
+        lock_callback = False

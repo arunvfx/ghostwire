@@ -14,4 +14,5 @@ DEFAULT_KNOBS_TO_ADD = {
     "tags": "tags",
     "backdrop_name": "backdrop",
     "color": "color",
+    "linked_count": "linked count",
 }
