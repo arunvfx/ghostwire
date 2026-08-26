@@ -25,7 +25,9 @@ class DPController:
                 self.view.set_mode(Identifier.DOCK.value)
                 self.view.dock.btn_dot.setChecked(True)
                 self.view.dock.line_edit_title.setText(selected_node.name())
-                self.view.dock.line_edit_tags.setText(model.tag_by_class(selected_node.Class()))
+                self.view.dock.line_edit_tags.setText(
+                    model.tag_by_class(selected_node.Class())
+                )
 
         else:
             self.view.set_mode(Identifier.PLUG.value)
@@ -34,11 +36,21 @@ class DPController:
 
     def slots(self):
         self.view.dock.btn_create_dock.clicked.connect(self._on_create_dock)
+        self.view.dock.btn_create_dock_plug.clicked.connect(
+            self._on_create_dock_and_plug
+        )
 
     def _on_create_dock(self):
         self.actions.create_dock(
             self.view.dock.line_edit_title.text(),
             self.view.dock.line_edit_tags.text(),
-            self.view.dock.btn_group.checkedId()
+            self.view.dock.btn_group.checkedId(),
         )
         self.view.close()
+
+    def _on_create_dock_and_plug(self):
+        self.actions.create_dock_and_plug(
+            self.view.dock.line_edit_title.text(),
+            self.view.dock.line_edit_tags.text(),
+            self.view.dock.btn_group.checkedId(),
+        )

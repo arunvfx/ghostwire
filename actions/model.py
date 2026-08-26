@@ -2,11 +2,23 @@ from __future__ import annotations
 
 import re
 import uuid
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 import nuke
 
 import constants
+
+
+@dataclass(kw_only=True)
+class Dock:
+    dock_id: str
+    dock_name: str
+    tags: str
+    backdrop: str
+    node_type: str
+    color: int = 0
+    linked_count: int = 0
 
 
 @lru_cache(28)
@@ -50,27 +62,47 @@ def is_dock_active(node):
     )
 
 
+def _create_dot_node(node: nuke.Node, ypos: int = 100) -> nuke.Node:
+    dot_node = nuke.nodes.Dot(
+        xpos=node.xpos() + node.screenWidth() / 2,
+        ypos=node.ypos() + ypos,
+        inputs=[node],
+        tile_color=node["tile_color"].value() or nuke.defaultNodeColor(node.Class()),
+        note_font_size=16,
+    )
+
+    for knob in dot_node.allKnobs():
+        knob.setFlag(0x0000000000000400)
+
+    dot_node["xpos"].setValue(dot_node.xpos() - int(dot_node.screenWidth() / 2))
+
+    return dot_node
+
+
 def create_dock(title: str, tag: str, id_checked: int = 1):
     selected_node = get_selected_node()
-    tile_color = str(selected_node["tile_color"].value() or nuke.defaultNodeColor(selected_node.Class()))
+    if not selected_node:
+        nuke.message("Select the node to dock!")
+        return None
+
+    node_name = selected_node.name()
+    dock_exists, dock_node = is_dock_exists(node_name)
+    if dock_exists:
+        nuke.message(f'Dock already exists with the name: "{node_name}"')
+        return dock_node
+
+    tile_color = str(
+        selected_node["tile_color"].value()
+        or nuke.defaultNodeColor(selected_node.Class())
+    )
 
     if is_dock_active(selected_node):
-        return
+        return selected_node
 
     active_node = selected_node
     if id_checked == 2:
-        active_node = nuke.nodes.Dot(xpos=selected_node.xpos() + selected_node.screenWidth() / 2,
-                                     ypos=selected_node.ypos() + 100,
-                                     autolabel="nuke.thisNode().input(0).name()",
-                                     inputs=[selected_node],
-                                     tile_color=tile_color,
-                                     hide_input=True,
-                                     note_font_size=16)
-
-        for knob in active_node.allKnobs():
-            knob.setFlag(0x0000000000000400)
-
-        active_node['xpos'].setValue(active_node.xpos() - int(active_node.screenWidth() / 2))
+        active_node = _create_dot_node(selected_node)
+        active_node["autolabel"].setValue("nuke.thisNode().input(0).name()")
 
     knobs_to_add(active_node)
 
@@ -82,6 +114,31 @@ def create_dock(title: str, tag: str, id_checked: int = 1):
         tile_color=tile_color,
     )
 
+    return active_node
+
+
+def create_plug_from_dock_node(dock_node: nuke.Node):
+    if not dock_node:
+        return None
+
+    dot_node = _create_dot_node(dock_node)
+    knobs_to_add(dot_node)
+    for knob_name in constants.DEFAULT_KNOBS_TO_ADD:
+        if knob_name == "identifier":
+            dot_node[knob_name].setValue(constants.Identifier.PLUG)
+            continue
+        dot_node[knob_name].setValue(dock_node[knob_name].value())
+    dot_node["autolabel"].setValue("nuke.thisNode().input(0)['dock_name'].value()")
+    dot_node["hide_input"].setValue(True)
+
+    return dot_node
+
+
+def create_dock_and_plug(title: str, tag: str, id_checked: int = 1):
+    dock_node = create_dock(title, tag, id_checked)
+    if dock_node:
+        plug_node = create_plug_from_dock_node(dock_node)
+
 
 def knobs_to_add(node: nuke.Node) -> None:
     tab = nuke.Tab_Knob("ghostwire", "GhostWire")
@@ -92,45 +149,112 @@ def knobs_to_add(node: nuke.Node) -> None:
         node.addKnob(knob)
 
 
-def is_anchor_exists(node_name: str):
+def all_docks():
+    # docks = []
     for node in nuke.allNodes():
-        if node.name() == node_name and node.knob('identifier') and node.knob('identifier').value:
+        identifier = node.knob("identifier")
+        dock_name = node.knob("dock_name")
+        if not bool(identifier and dock_name):
+            continue
+
+        if identifier.value() != constants.Identifier.DOCK:
+            continue
+
+        dock = Dock(
+            dock_id=node["dock_id"].value(),
+            dock_name=node["dock_name"].value(),
+            node_type=node["node_type"].value(),
+            tags=node["tags"].value(),
+            backdrop=node["backdrop_name"].value(),
+            color=node["color"].value(),
+            linked_count=0,
+        )
+        # docks.append(dock)
+
+        yield dock
 
 
-def set_dock_knob(node: nuke.Node, title: str, tag: str, node_class: str, backdrop: str = '',
-                  tile_color: str = '0') -> None:
-    node["id_dock"].setValue(uuid.uuid4().hex)
+def is_dock_exists(node_name: str):
+    for dock in all_docks():
+        if dock.dock_name == node_name:
+            return True, nuke.toNode(dock.dock_name)
+
+    return False, None
+
+
+def set_dock_knob(
+    node: nuke.Node,
+    title: str,
+    tag: str,
+    node_type: str,
+    backdrop: str = "",
+    tile_color: str = "0",
+) -> None:
+    node["dock_id"].setValue(uuid.uuid4().hex)
     node["identifier"].setValue(constants.Identifier.DOCK.value)
     node["dock_name"].setValue(title)
     node["tags"].setValue(tag)
-    node["class"].setValue(node_class)
+    node["node_type"].setValue(node_type)
     node["backdrop_name"].setValue(backdrop)
     node["color"].setValue(tile_color)
-    node['knobChanged'].setValue('from actions import model;model.on_dock_knob_changed()')
+    node["knobChanged"].setValue(
+        "from actions import model;model.on_dock_knob_changed()"
+    )
 
-    for i in constants.DEFAULT_KNOBS_TO_ADD.keys():
-        node[i].setEnabled(False)
+    for key in constants.DEFAULT_KNOBS_TO_ADD:
+        node[key].setEnabled(False)
+
+
+def on_plug_knob_changed():
+    if not nuke.GUI:
+        return
+
+    try:
+        node = nuke.thisNode()
+        knob = nuke.thisKnob()
+        knob_name = knob.name()
+
+        if knob_name == "tile_color":
+            color = node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
+            node["color"].setValue(str(color))
+            node["note_font_color"].setValue(color)
+
+        in_node = node.input(0)
+        color = in_node["tile_color"].value() or nuke.defaultNodeColor(in_node.Class())
+        node["tile_color"].setValue(color)
+        node["note_font_color"].setValue(color)
+        node["color"].setValue(str(color) or "0")
+        node["dock_name"].setValue(in_node.name())
+
+    except Exception:
+        print("Failed to do knob_change")
 
 
 def on_dock_knob_changed():
     if not nuke.GUI:
         return
-    node = nuke.thisNode()
-    knob = nuke.thisKnob()
-    knob_name = knob.name()
-    is_dock_dot = node.Class() == 'Dot'
 
-    if knob_name == 'name':
-        node["dock_name"].setValue(node.name())
-    if knob_name == 'tile_color':
-        color = node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
-        node['color'].setValue(str(color))
-        node['note_font_color'].setValue(color)
+    try:
+        node = nuke.thisNode()
+        knob = nuke.thisKnob()
+        knob_name = knob.name()
+        is_dock_dot = node.Class() == "Dot"
 
-    if is_dock_dot:
-        in_node = node.input(0)
-        color = in_node['tile_color'].value() or nuke.defaultNodeColor(in_node.Class())
-        node['tile_color'].setValue(color)
-        node['note_font_color'].setValue(color)
-        node['color'].setValue(str(color) or '0')
-        node['dock_name'].setValue(in_node.name())
+        if knob_name == "name":
+            node["dock_name"].setValue(node.name())
+        if knob_name == "tile_color":
+            color = node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
+            node["color"].setValue(str(color))
+            node["note_font_color"].setValue(color)
+
+        if is_dock_dot:
+            in_node = node.input(0)
+            color = in_node["tile_color"].value() or nuke.defaultNodeColor(
+                in_node.Class()
+            )
+            node["tile_color"].setValue(color)
+            node["note_font_color"].setValue(color)
+            node["color"].setValue(str(color) or "0")
+            node["dock_name"].setValue(in_node.name())
+    except Exception:
+        print("Failed to do knob_change")
