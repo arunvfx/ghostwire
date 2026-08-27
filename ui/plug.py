@@ -5,7 +5,7 @@ from PySide6.QtCore import (
     QSize,
     QSortFilterProxyModel,
     Qt,
-    Signal
+    Signal,
 )
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
@@ -132,7 +132,7 @@ class DockDelegate(QStyledItemDelegate):
 
         # Draw Background
         bg_color = (
-            QColor("#2a2a2a")
+            QColor("#de841a")
             if is_selected
             else (QColor("#222222") if is_hovered else QColor("#1e1e1e"))
         )
@@ -311,13 +311,3 @@ class PlugUI(QWidget):
 
     def on_item_selected(self, index):
         self.dock_selected.emit(index.data(DockListModel.DockNode))
-
-
-class AnchorItem:
-    """Data object representing an Anchor node."""
-
-    def __init__(self, name: str, node_type: str, tags: list[str], linked_count: int):
-        self.name = name
-        self.node_type = node_type
-        self.tags = tags
-        self.linked_count = linked_count

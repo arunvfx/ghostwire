@@ -1,11 +1,11 @@
 import sys
 
-from PySide6.QtCore import Qt, QPoint
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QStackedWidget, QDialog, QVBoxLayout, QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QStackedWidget, QVBoxLayout
 
 import constants
-from . import dock, plug
+from ui import dock, plug
 
 
 class AnchorItem:
@@ -20,7 +20,7 @@ class AnchorItem:
 
 class DockAndPlug(QDialog):
     def __init__(self, parent=None):
-        super(DockAndPlug, self).__init__(parent)
+        super().__init__(parent)
         self.resize(400, 220)
         self.current_mode = constants.Identifier.DOCK.value
 
@@ -43,11 +43,11 @@ class DockAndPlug(QDialog):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 40))
+        self._layout.setContentsMargins(0, 0, 0, 0)
 
     def set_mode(self, mode_type: str):
         self.current_mode = mode_type
         if mode_type == constants.Identifier.DOCK:
-
             self.stacked.setCurrentWidget(self.dock)
             self.resize(400, 220)
         else:
@@ -56,9 +56,11 @@ class DockAndPlug(QDialog):
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_F8:
-            new_mode = constants.Identifier.PLUG.value \
-                if self.current_mode == constants.Identifier.DOCK \
+            new_mode = (
+                constants.Identifier.PLUG.value
+                if self.current_mode == constants.Identifier.DOCK
                 else constants.Identifier.DOCK.value
+            )
             self.set_mode(new_mode)
             event.accept()
         else:

@@ -86,9 +86,13 @@ def _node_to_dock(node: nuke.Node) -> Dock:
         dock_name=node["dock_name"].value() if "dock_name" in node.knobs() else "",
         node_type=node["node_type"].value() if "node_type" in node.knobs() else "",
         tags=tags,
-        backdrop=node["backdrop_name"].value() if "backdrop_name" in node.knobs() else "",
+        backdrop=node["backdrop_name"].value()
+        if "backdrop_name" in node.knobs()
+        else "",
         color=node["color"].value() if "color" in node.knobs() else 0,
-        linked_count=node["linked_count"].value() if "linked_count" in node.knobs() else 0,
+        linked_count=node["linked_count"].value()
+        if "linked_count" in node.knobs()
+        else 0,
         node=node,
     )
 
@@ -128,16 +132,25 @@ def get_selected_node():
 
 
 def _create_dot_node(node: nuke.Node, ypos: int = 100) -> nuke.Node:
-    dot_node = nuke.nodes.Dot(
-        inputs=[node],
-        tile_color=node["tile_color"].value() or nuke.defaultNodeColor(node.Class()),
-        note_font_size=16,
+    # dot_node = nuke.nodes.Dot(
+    #     # xpos=node.xpos() + node.screenWidth() / 2,
+    #     # ypos=node.ypos() + ypos,
+    #     inputs=[node],
+    #     tile_color=node["tile_color"].value() or nuke.defaultNodeColor(node.Class()),
+    #     note_font_size=16,
+    # )
+
+    dot_node = nuke.createNode("Dot", inpanel=False)
+    dot_node.setInput(0, node)
+    dot_node["tile_color"].setValue(
+        node["tile_color"].value() or nuke.defaultNodeColor(node.Class())
     )
+    dot_node["note_font_size"].setValue(16)
 
     for knob in dot_node.allKnobs():
         knob.setFlag(0x0000000000000400)
 
-    dot_node["xpos"].setValue(dot_node.xpos() - int(dot_node.screenWidth() / 2))
+    # dot_node["xpos"].setValue(dot_node.xpos() - int(dot_node.screenWidth() / 2))
 
     return dot_node
 
@@ -166,8 +179,11 @@ def create_dock(title: str, tag: str, id_checked: int = 1):
     if id_checked == 2:
         active_node = _create_dot_node(selected_node)
         active_node["autolabel"].setValue("nuke.thisNode().input(0).name()")
-        active_node.setXYpos(selected_node.xpos() + selected_node.screenWidth() / 2,
-                             ypos=selected_node.ypos() + selected_node)
+        # active_node.setXYpos(
+        #     selected_node.xpos()
+        #     + int(selected_node.screenWidth() / 2 - active_node.screenWidth() / 2),
+        #     selected_node.ypos() + 100,
+        # )
 
     knobs_to_add(active_node)
 
@@ -193,17 +209,15 @@ def create_plug_from_dock_node(dock_node: nuke.Node):
             dot_node[knob_name].setValue(constants.Identifier.PLUG)
             continue
         dot_node[knob_name].setValue(dock_node[knob_name].value())
-    dot_node['onCreate'].setValue("from actions import model;model.on_create_plug()")
 
-    # dot_node["autolabel"].setValue("nuke.thisNode().input(0).knob('dock_name').value()")
-    dot_node["autolabel"].setValue("nuke.thisNode().knob('dock_name').value()")
-    # dot_node["autolabel"].setValue(
-    #     "nuke.thisNode().input(0).knob('dock_name').value() if (nuke.thisNode().input(0) and nuke.thisNode().input(0).knob('dock_name')) else nuke.thisNode().name()")
+    dot_node["onCreate"].setValue("from actions import model;model.on_create_plug()")
     dot_node["onDestroy"].setValue("from actions import model;model.on_destroy_plug()")
+    dot_node["autolabel"].setValue("nuke.thisNode().knob('dock_name').value()")
     dot_node["hide_input"].setValue(True)
-
-    dot_node['knobChanged'].setValue("from actions import model;model.on_plug_knob_changed()")
-    dock_node['linked_count'].setValue(dock_node['linked_count'].value() + 1)
+    dot_node["knobChanged"].setValue(
+        "from actions import model;model.on_plug_knob_changed()"
+    )
+    dock_node["linked_count"].setValue(dock_node["linked_count"].value() + 1)
     return dot_node
 
 
@@ -218,7 +232,7 @@ def knobs_to_add(node: nuke.Node) -> None:
     node.addKnob(tab)
 
     for knob_name, label in constants.DEFAULT_KNOBS_TO_ADD.items():
-        if knob_name == 'linked_count':
+        if knob_name == "linked_count":
             knob = nuke.Int_Knob(knob_name, label)
         else:
             knob = nuke.String_Knob(knob_name, label)
@@ -239,7 +253,7 @@ def all_docks():
             dock_id=node["dock_id"].value(),
             dock_name=node["dock_name"].value(),
             node_type=node["node_type"].value(),
-            tags=list(map(str.strip, node["tags"].value().split(','))),
+            tags=list(map(str.strip, node["tags"].value().split(","))),
             backdrop=node["backdrop_name"].value(),
             color=node["color"].value(),
             linked_count=node["linked_count"].value(),
@@ -252,7 +266,7 @@ def all_docks():
 def is_dock_exists(node_name: str):
     rebuild_dock_cache()
     for dock_id, node in docks_cache.items():
-        if node['dock_name'].value() == node_name:
+        if node["dock_name"].value() == node_name:
             return True, node
 
     return False, None
@@ -281,12 +295,12 @@ if node and node.input(0):
 
 
 def set_dock_knob(
-        node: nuke.Node,
-        title: str,
-        tag: str,
-        node_type: str,
-        backdrop: str = "",
-        tile_color: str = "0",
+    node: nuke.Node,
+    title: str,
+    tag: str,
+    node_type: str,
+    backdrop: str = "",
+    tile_color: str = "0",
 ) -> None:
     node["dock_id"].setValue(uuid.uuid4().hex)
     node["identifier"].setValue(constants.Identifier.DOCK.value)
@@ -310,14 +324,14 @@ def on_create_plug():
     try:
         node = nuke.thisNode()
 
-        dock = find_dock_by_id(node['dock_id'].value())
+        dock = find_dock_by_id(node["dock_id"].value())
         if dock:
             # node["autolabel"].setValue(
             #     "nuke.thisNode().input(0).knob('dock_name').value() if (nuke.thisNode().input(0) and nuke.thisNode().input(0).knob('dock_name')) else nuke.thisNode().name()")
             QTimer.singleShot(1, lambda: node.setInput(0, dock.node))
 
     except Exception:
-        print('Failed to create plug!')
+        print("Failed to create plug!")
 
     finally:
         lock_callback = False
@@ -329,10 +343,10 @@ def on_destroy_plug():
     lock_callback = True
     try:
         in_node = nuke.thisNode().input(0)
-        if in_node and in_node.knob('linked_count'):
-            in_node['linked_count'].setValue(in_node['linked_count'].value() - 1)
+        if in_node and in_node.knob("linked_count"):
+            in_node["linked_count"].setValue(in_node["linked_count"].value() - 1)
     except Exception:
-        print('Failed to destroy plug!')
+        print("Failed to destroy plug!")
     finally:
         lock_callback = False
 
@@ -350,19 +364,18 @@ def on_plug_knob_changed():
 
     if knob_name in ("xpos", "ypos", "selected"):
         return
-    print('plug_knob_changed')
+    print("plug_knob_changed")
 
     try:
-
         lock_callback = True
         node = nuke.thisNode()
 
         if knob_name == "showPanel":
-            knob_plug_name = node['dock_name']
+            knob_plug_name = node["dock_name"]
             in_node = node.input(0)
-            if not in_node or not in_node.knob('dock_name'):
+            if not in_node or not in_node.knob("dock_name"):
                 return
-            in_node_name = in_node['dock_name'].value()
+            in_node_name = in_node["dock_name"].value()
             if knob_plug_name.value() != in_node_name:
                 knob_plug_name.setValue(in_node_name)
 
@@ -373,22 +386,27 @@ def on_plug_knob_changed():
             node["color"].setValue(str(color))
             return
 
-        if knob_name in ('inputChanged', "dock_id",):
+        if knob_name in (
+            "inputChanged",
+            "dock_id",
+        ):
             in_node = node.input(0)
             if not in_node:
-                dock = find_dock_by_id(node['dock_id'].value())
+                dock = find_dock_by_id(node["dock_id"].value())
                 if not dock:
                     return
-                node.setInput(0, dock.node)
                 in_node = dock.node
+                node.setInput(0, in_node)
             if in_node:
                 if node["tile_color"].value() != in_node["tile_color"].value():
-                    color = in_node["color"].value() or nuke.defaultNodeColor(in_node.Class())
+                    color = in_node["color"].value() or nuke.defaultNodeColor(
+                        in_node.Class()
+                    )
                     node["tile_color"].setValue(int(color))
                     node["color"].setValue(str(color) or "0")
 
                 if node["dock_name"].value() != in_node["dock_name"].value():
-                    node["dock_name"].setValue(in_node['dock_name'].value())
+                    node["dock_name"].setValue(in_node["dock_name"].value())
 
     except Exception:
         print("Failed to do knob_change")
@@ -407,7 +425,7 @@ def on_dock_knob_changed():
 
     knob = nuke.thisKnob()
     knob_name = knob.name()
-    if knob_name in ("xpos", "ypos"):
+    if knob_name in ("xpos", "ypos", "selected"):
         return
     node = nuke.thisNode()
 
@@ -415,8 +433,8 @@ def on_dock_knob_changed():
         lock_callback = True
         is_dock_dot = node.Class() == "Dot"
 
-        if knob_name == "selected":
-            knob_dock_name = node['dock_name']
+        if knob_name == "showPanel":
+            knob_dock_name = node["dock_name"]
             in_node = node.input(0)
             if not in_node:
                 return
