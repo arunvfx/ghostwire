@@ -1,5 +1,3 @@
-import sys
-
 from PySide6.QtCore import (
     QAbstractListModel,
     QModelIndex,
@@ -7,10 +5,10 @@ from PySide6.QtCore import (
     QSize,
     QSortFilterProxyModel,
     Qt,
+    Signal
 )
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
-    QApplication,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -31,6 +29,7 @@ class DockListModel(QAbstractListModel):
     NodeTypeRole = Qt.ItemDataRole.UserRole + 2
     TagsRole = Qt.ItemDataRole.UserRole + 3
     LinkedCountRole = Qt.ItemDataRole.UserRole + 4
+    DockNode = Qt.ItemDataRole.UserRole + 5
 
     def __init__(self, docks=None, parent=None):
         super().__init__(parent)
@@ -56,6 +55,8 @@ class DockListModel(QAbstractListModel):
             return dock.tags
         elif role == self.LinkedCountRole:
             return dock.linked_count
+        elif role == self.DockNode:
+            return dock.node
 
         return None
 
@@ -185,6 +186,8 @@ class DockDelegate(QStyledItemDelegate):
 
 
 class PlugUI(QWidget):
+    dock_selected = Signal(object)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._layout_main = QVBoxLayout(self)
@@ -234,7 +237,7 @@ class PlugUI(QWidget):
         self._layout_main.addWidget(self.list_view)
 
         self._set_properties()
-        self._set_stylesheet()
+        # self._set_stylesheet()
         self._search.textChanged.connect(self.on_search_text_changed)
         self.list_view.doubleClicked.connect(self.on_item_selected)
 
@@ -307,8 +310,7 @@ class PlugUI(QWidget):
         self._proxy_model.set_search_text(text)
 
     def on_item_selected(self, index):
-        name = index.data(DockListModel.NameRole)
-        print(f"Connecting Wired to Anchor: {name}")
+        self.dock_selected.emit(index.data(DockListModel.DockNode))
 
 
 class AnchorItem:
@@ -319,22 +321,3 @@ class AnchorItem:
         self.node_type = node_type
         self.tags = tags
         self.linked_count = linked_count
-
-
-if __name__ == "__main__":
-    raw_docks = [
-        AnchorItem("beauty_pass", "Merge2", ["Foreground Comp", "Cleanup"], 3),
-        AnchorItem("cam_main", "Camera2", ["Camera", "Setup"], 5),
-        AnchorItem("specular", "Grade", ["Color", "Foreground Comp"], 2),
-        AnchorItem("crypto_matte", "Cryptomatte", ["Channel", "Cleanup"], 4),
-        AnchorItem("deep_holdout", "DeepMerge", ["Deep", "Cleanup"], 1),
-        AnchorItem("geo_scene", "Scene", ["3D", "Setup"], 2),
-        AnchorItem("grade_final", "ColorCorrect", ["Color", "Grade"], 6),
-    ]
-
-    app = QApplication(sys.argv)
-    window = PlugUI()
-    window.load_data(raw_docks)
-    window.show()
-
-    sys.exit(app.exec())
