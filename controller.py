@@ -24,9 +24,6 @@ class DPController:
                 self.actions.create_plug_from_dock_node(selected_node)
 
                 self.view.close()
-
-                # self.view.set_mode(Identifier.PLUG.value)
-                # self.view.plug.load_data(list(self.actions.all_docks()))
             elif self.actions.is_plug_active(selected_node):
                 self.view.close()
 
@@ -42,7 +39,7 @@ class DPController:
             self.view.set_mode(Identifier.PLUG.value)
             self.view.plug.load_data(list(self.actions.all_docks()))
 
-            self.view.plug.dock_selected.connect(self.actions.create_plug_from_dock_node)
+            self.view.plug.dock_selected.connect(self._on_create_plug)
 
         self.view.show()
 
@@ -66,3 +63,7 @@ class DPController:
             self.view.dock.line_edit_tags.text(),
             self.view.dock.btn_group.checkedId(),
         )
+
+    def _on_create_plug(self, dock_node):
+        self.actions.create_plug_from_dock_node(dock_node)
+        self.view.close()

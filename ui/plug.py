@@ -6,6 +6,7 @@ from PySide6.QtCore import (
     QSortFilterProxyModel,
     Qt,
     Signal,
+
 )
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
@@ -134,12 +135,12 @@ class DockDelegate(QStyledItemDelegate):
         bg_color = (
             QColor("#de841a")
             if is_selected
-            else (QColor("#222222") if is_hovered else QColor("#1e1e1e"))
+            else (QColor("#989898") if is_hovered else QColor("#222222"))
         )
         painter.fillRect(rect, bg_color)
 
         # if is_selected:
-        #     painter.setPen(QPen(QColor("#4a90e2"), 2))
+        #     painter.setPen(QPen(QColor("#de841a"), 2))
         # painter.drawRect(rect.adjusted(1, 1, -1, -1))
 
         # Fetch Data
@@ -199,21 +200,19 @@ class PlugUI(QWidget):
         font.setBold(True)
         header.setFont(font)
 
-        self._layout_main.addWidget(header)
+        self._layout_header = QHBoxLayout()
+        self._layout_header.addWidget(header)
+
+        self._layout_main.addLayout(self._layout_header)
 
         self._layout_filter = QHBoxLayout()
 
         self._search = QLineEdit(self)
         self._search.setPlaceholderText("Search")
-
-        self.btn_filter = QPushButton("Filter")
         self._layout_filter.addWidget(self._search)
-        self._layout_filter.addWidget(self.btn_filter)
-
         self._layout_main.addLayout(self._layout_filter)
 
         self.tag_scroll = QScrollArea()
-        # self.tag_scroll.setFixedHeight(32)
         self.tag_scroll.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
@@ -237,7 +236,7 @@ class PlugUI(QWidget):
         self._layout_main.addWidget(self.list_view)
 
         self._set_properties()
-        # self._set_stylesheet()
+        self._set_stylesheet()
         self._search.textChanged.connect(self.on_search_text_changed)
         self.list_view.doubleClicked.connect(self.on_item_selected)
 
@@ -246,8 +245,10 @@ class PlugUI(QWidget):
     def _set_properties(self):
         self._search.setFocus()
         self._search.setPlaceholderText("Search dock title or type #tag ...")
-        # self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
-        # self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 20))
+        self._layout_tags.setContentsMargins(0, 0, 0, 0)
+        self._layout_filter.setContentsMargins(0, 0, 0, 0)
+        self._layout_main.setSpacing(0)
+        self._layout_header.setContentsMargins(0, 0, 0, 10)
 
     def _set_stylesheet(self):
         self.setStyleSheet(
@@ -275,14 +276,12 @@ class PlugUI(QWidget):
                             color: #888888;
                             border-radius: 10px;
                             padding: 3px 10px;
-                            font-size: 11px;
                             border: 1px solid transparent;
                         }
                         QPushButton:hover { color: #ffffff; }
                         QPushButton:checked {
-                            background-color: #4a90e2;
+                            background-color: #de841a;
                             color: #ffffff;
-                            font-weight: bold;
                         }
                     """)
             btn.clicked.connect(lambda checked=False, t=tag: self.filter_by_tag(t))

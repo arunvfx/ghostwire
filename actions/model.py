@@ -98,7 +98,7 @@ def _node_to_dock(node: nuke.Node) -> Dock:
 
 
 @lru_cache(28)
-def tags_collection() -> dict[str, list[str]]:
+def default_tags() -> dict[str, list[str]]:
     def get_menu_classes(menu, path="", result={}):
         """Recursively collect {full_menu_path: node_class} from a menu"""
         for item in menu.items():
@@ -122,7 +122,7 @@ def tag_by_class(node_class: str) -> str | None:
         node_class = node_class[:-1]
 
     node_class = node_class.lower()
-    for category, nodes in tags_collection().items():
+    for category, nodes in default_tags().items():
         if node_class in nodes:
             return category
 
@@ -295,12 +295,12 @@ if node and node.input(0):
 
 
 def set_dock_knob(
-    node: nuke.Node,
-    title: str,
-    tag: str,
-    node_type: str,
-    backdrop: str = "",
-    tile_color: str = "0",
+        node: nuke.Node,
+        title: str,
+        tag: str,
+        node_type: str,
+        backdrop: str = "",
+        tile_color: str = "0",
 ) -> None:
     node["dock_id"].setValue(uuid.uuid4().hex)
     node["identifier"].setValue(constants.Identifier.DOCK.value)
@@ -387,8 +387,8 @@ def on_plug_knob_changed():
             return
 
         if knob_name in (
-            "inputChanged",
-            "dock_id",
+                "inputChanged",
+                "dock_id",
         ):
             in_node = node.input(0)
             if not in_node:
