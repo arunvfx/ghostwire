@@ -1,3 +1,17 @@
+"""
+module: _plug.py
+
+description:
+
+"""
+
+# -----------------------------------------------------------
+# Built-in modules
+# -----------------------------------------------------------
+
+# -----------------------------------------------------------
+# Third-party modules
+# -----------------------------------------------------------
 from PySide6.QtCore import (
     QAbstractListModel,
     QModelIndex,
@@ -6,7 +20,6 @@ from PySide6.QtCore import (
     QSortFilterProxyModel,
     Qt,
     Signal,
-
 )
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
@@ -22,22 +35,26 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+# -----------------------------------------------------------
+# internal modules
+# -----------------------------------------------------------
+
 
 class DockListModel(QAbstractListModel):
-    """Model holding the list of Dock items."""
-
     NameRole = Qt.ItemDataRole.UserRole + 1
     NodeTypeRole = Qt.ItemDataRole.UserRole + 2
     TagsRole = Qt.ItemDataRole.UserRole + 3
     LinkedCountRole = Qt.ItemDataRole.UserRole + 4
-    DockNode = Qt.ItemDataRole.UserRole + 5
+    DockNodeRole = Qt.ItemDataRole.UserRole + 5
 
     def __init__(self, docks=None, parent=None):
         super().__init__(parent)
         self._docks = docks or []
 
     def add_docks(self, docks):
+        self.beginResetModel()
         self._docks = docks
+        self.endResetModel()
 
     def rowCount(self, parent=QModelIndex()):
         return len(self._docks)
@@ -56,33 +73,24 @@ class DockListModel(QAbstractListModel):
             return dock.tags
         elif role == self.LinkedCountRole:
             return dock.linked_count
-        elif role == self.DockNode:
+        elif role == self.DockNodeRole:
             return dock.node
 
         return None
 
 
-# ----------------------------------------------------------------------
-# PROXY MODEL (FILTERING)
-# ----------------------------------------------------------------------
 class DockFilterProxyModel(QSortFilterProxyModel):
-    """Handles dual-filtering via search text, explicit #tag search, and tag ribbon."""
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self._search_text = ""
         self._active_tag = "All"
 
     def set_search_text(self, text: str):
-        # self.beginFilterChange()
         self._search_text = text.lower().strip()
-        # self.endFilterChange()
         self.invalidateFilter()
 
     def set_active_tag(self, tag: str):
-        # self.beginFilterChange()
         self._active_tag = tag
-        # self.endFilterChange()
         self.invalidateFilter()
 
     def filterAcceptsRow(self, source_row, source_parent):
@@ -91,20 +99,18 @@ class DockFilterProxyModel(QSortFilterProxyModel):
 
         name = str(model.data(index, DockListModel.NameRole) or "").lower()
         node_class = str(model.data(index, DockListModel.NodeTypeRole) or "").lower()
-        tags = [t.lower() for t in (model.data(index, DockListModel.TagsRole) or [])]
+        tags = [
+            tag.lower() for tag in (model.data(index, DockListModel.TagsRole) or [])
+        ]
 
-        # 1. Filter by Selected Ribbon Tag Button
         if self._active_tag != "All" and self._active_tag.lower() not in tags:
             return False
 
-        # 2. Filter by Search Bar Input
         if self._search_text:
-            # Mode A: Explicit Tag Search via "#" Prefix (e.g., "#cam" or "#3d")
             if self._search_text.startswith("#"):
                 tag_query = self._search_text[1:]
                 return any(tag_query in tag for tag in tags)
 
-            # Mode B: Universal Search (Matches Name, Node Class, OR Tags)
             matches_name = self._search_text in name
             matches_class = self._search_text in node_class
             matches_tag = any(self._search_text in tag for tag in tags)
@@ -114,12 +120,7 @@ class DockFilterProxyModel(QSortFilterProxyModel):
         return True
 
 
-# ----------------------------------------------------------------------
-# CUSTOM ITEM DELEGATE (CUSTOM DRAWING)
-# ----------------------------------------------------------------------
 class DockDelegate(QStyledItemDelegate):
-    """Custom painter to render multi-line text, tags, and link counts."""
-
     def sizeHint(self, option, index):
         return QSize(option.rect.width(), 44)
 
@@ -131,7 +132,6 @@ class DockDelegate(QStyledItemDelegate):
         is_selected = option.state & QStyle.StateFlag.State_Selected
         is_hovered = option.state & QStyle.StateFlag.State_MouseOver
 
-        # Draw Background
         bg_color = (
             QColor("#de841a")
             if is_selected
@@ -139,41 +139,29 @@ class DockDelegate(QStyledItemDelegate):
         )
         painter.fillRect(rect, bg_color)
 
-        # if is_selected:
-        #     painter.setPen(QPen(QColor("#de841a"), 2))
-        # painter.drawRect(rect.adjusted(1, 1, -1, -1))
-
-        # Fetch Data
         name = index.data(DockListModel.NameRole)
         node_type = index.data(DockListModel.NodeTypeRole)
         tags = ", ".join(index.data(DockListModel.TagsRole))
         linked_count = index.data(DockListModel.LinkedCountRole)
 
-        # Draw Title (Bold White)
         painter.setPen(QColor("#ffffff"))
-        font = painter.font()
-        # font.setBold(True)
-        # font.setPointSize(10)
-        # painter.setFont(font)
         painter.drawText(
             rect.adjusted(10, 6, -80, -20),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             name,
         )
 
-        # Draw Subtitle (Node Type & Tags)
         painter.setPen(QColor("#888888"))
-        font.setBold(False)
+        font = painter.font()
         font.setPointSize(8)
         painter.setFont(font)
-        subtitle = f"{node_type}  •  {tags}"
+        subtitle = f"{node_type} • {tags}"
         painter.drawText(
             rect.adjusted(10, 22, -80, -4),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             subtitle,
         )
 
-        # Draw Linked Badge (Right Aligned)
         badge_text = f"{linked_count} linked"
         badge_rect = QRect(rect.right() - 75, rect.top() + 12, 65, 20)
         painter.setBrush(QColor("#141414"))
@@ -209,7 +197,10 @@ class PlugUI(QWidget):
 
         self._search = QLineEdit(self)
         self._search.setPlaceholderText("Search")
+        self.btn_refresh = QPushButton("Refresh")
+
         self._layout_filter.addWidget(self._search)
+        self._layout_filter.addWidget(self.btn_refresh)
         self._layout_main.addLayout(self._layout_filter)
 
         self.tag_scroll = QScrollArea()
@@ -243,12 +234,12 @@ class PlugUI(QWidget):
         self.tag_buttons = []
 
     def _set_properties(self):
-        self._search.setFocus()
         self._search.setPlaceholderText("Search dock title or type #tag ...")
         self._layout_tags.setContentsMargins(0, 0, 0, 0)
         self._layout_filter.setContentsMargins(0, 0, 0, 0)
         self._layout_main.setSpacing(0)
         self._layout_header.setContentsMargins(0, 0, 0, 10)
+        self._search.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def _set_stylesheet(self):
         self.setStyleSheet(
@@ -260,10 +251,8 @@ class PlugUI(QWidget):
     def load_data(self, data):
         self._set_model(data)
         self.set_tags(data)
-        pass
 
     def set_tags(self, raw_docks):
-        # Populate Tag Ribbon
         unique_tags = ["All"] + sorted({tag for item in raw_docks for tag in item.tags})
 
         for tag in unique_tags:
@@ -271,35 +260,32 @@ class PlugUI(QWidget):
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setStyleSheet("""
-                        QPushButton {
-                            background-color: #242424;
-                            color: #888888;
-                            border-radius: 10px;
-                            padding: 3px 10px;
-                            border: 1px solid transparent;
-                        }
-                        QPushButton:hover { color: #ffffff; }
-                        QPushButton:checked {
-                            background-color: #de841a;
-                            color: #ffffff;
-                        }
-                    """)
+                QPushButton {
+                    background-color: #242424;
+                    color: #888888;
+                    border-radius: 10px;
+                    padding: 3px 10px;
+                    border: 1px solid transparent;
+                }
+                QPushButton:hover { color: #ffffff; }
+                QPushButton:checked {
+                    background-color: #de841a;
+                    color: #ffffff;
+                }
+            """)
             btn.clicked.connect(lambda checked=False, t=tag: self.filter_by_tag(t))
             self._layout_tags.addWidget(btn)
             self.tag_buttons.append(btn)
 
-        # Set "All" as default active tag
         self.tag_buttons[0].setChecked(True)
 
     def _set_model(self, data):
-        # set model
         self._base_model = DockListModel(data, parent=self)
         self._proxy_model = DockFilterProxyModel(self)
         self._proxy_model.setSourceModel(self._base_model)
         self.list_view.setModel(self._proxy_model)
 
     def filter_by_tag(self, selected_tag: str):
-        # Uncheck all other buttons
         for btn in self.tag_buttons:
             btn.setChecked(btn.text() == selected_tag)
 
@@ -309,4 +295,8 @@ class PlugUI(QWidget):
         self._proxy_model.set_search_text(text)
 
     def on_item_selected(self, index):
-        self.dock_selected.emit(index.data(DockListModel.DockNode))
+        self.dock_selected.emit(index.data(DockListModel.DockNodeRole))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._search.setFocus()

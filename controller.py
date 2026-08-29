@@ -1,43 +1,72 @@
+"""
+module: controller.py
+
+description:
+
+"""
+
+# -----------------------------------------------------------
+# Built-in modules
+# -----------------------------------------------------------
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from actions import model
+import actions
 from constants import Identifier
 
-if TYPE_CHECKING:
-    from .ui import main_ui
+# -----------------------------------------------------------
+# internal modules
+# -----------------------------------------------------------
+from ui import main_ui
+
+# -----------------------------------------------------------
+# Third-party modules
+# -----------------------------------------------------------
 
 
 class DPController:
-    def __init__(self, view: main_ui.DockAndPlug):
+    """
+    DockPlug controller
+    """
+
+    def __init__(self, view: main_ui.DockAndPlug) -> None:
+        """
+        initializer
+        Args:
+        view: None
+        """
         self.view = view
-        self.actions = model
         self.slots()
 
-    def startup(self):
+    def startup(self) -> None:
+        """
+        execute on startup
+        Returns: None
 
-        selected_nodes = self.actions.get_selected_node()
+        """
+
+        selected_nodes = actions.get_selected_nodes()
+
         if selected_nodes:
             selected_node = selected_nodes[0]
-            if self.actions.is_dock_active(selected_node):
-                self.actions.create_plug_from_dock_node(selected_node)
 
-                self.view.close()
-            elif self.actions.is_plug_active(selected_node):
-                self.view.close()
+            if actions.is_plug_node(selected_node) or actions.is_dock_node(
+                selected_node
+            ):
+                self.view.set_mode(Identifier.HELPER.value)
 
             else:
                 self.view.set_mode(Identifier.DOCK.value)
                 self.view.dock.btn_dot.setChecked(True)
-                self.view.dock.line_edit_title.setText(selected_node.name())
+                self.view.dock.line_edit_title.setText(
+                    actions.get_read_name() or selected_node.name()
+                )
                 self.view.dock.line_edit_tags.setText(
-                    model.tag_by_class(selected_node.Class())
+                    actions.tag_by_class(selected_node.Class())
                 )
 
         else:
             self.view.set_mode(Identifier.PLUG.value)
-            self.view.plug.load_data(list(self.actions.all_docks()))
+            self.view.plug.load_data(actions.all_docks())
 
             self.view.plug.dock_selected.connect(self._on_create_plug)
 
@@ -49,8 +78,24 @@ class DPController:
             self._on_create_dock_and_plug
         )
 
+        self.view.plug.btn_refresh.clicked.connect(actions.rebuild_dock_cache)
+        self.view.helper.btn_connect_siblings_by_name.clicked.connect(
+            self._on_connect_siblings_by_dock_name
+        )
+        self.view.helper.btn_connect_all_by_name.clicked.connect(
+            self._on_connect_all_by_dock_name
+        )
+        self.view.helper.btn_connect_by_node_name.clicked.connect(
+            self._on_connect_by_node_name
+        )
+        self.view.helper.btn_convert_to_dot.clicked.connect(self._on_convert_to_dot)
+        self.view.helper.btn_convert_all_to_dot.clicked.connect(
+            self._on_convert_all_to_dot
+        )
+        self.view.helper.btn_remove_dock.clicked.connect(self._on_btn_remove_dock)
+
     def _on_create_dock(self):
-        self.actions.create_dock(
+        actions.create_dock(
             self.view.dock.line_edit_title.text(),
             self.view.dock.line_edit_tags.text(),
             self.view.dock.btn_group.checkedId(),
@@ -58,12 +103,37 @@ class DPController:
         self.view.close()
 
     def _on_create_dock_and_plug(self):
-        self.actions.create_dock_and_plug(
+        actions.create_dock_and_plug(
             self.view.dock.line_edit_title.text(),
             self.view.dock.line_edit_tags.text(),
             self.view.dock.btn_group.checkedId(),
         )
+        self.view.close()
 
     def _on_create_plug(self, dock_node):
-        self.actions.create_plug_from_dock_node(dock_node)
+        actions.create_plug(dock_node)
+        self.view.close()
+
+    def _on_connect_siblings_by_dock_name(self):
+        actions.connect_siblings_by_dock_name()
+        self.view.close()
+
+    def _on_connect_all_by_dock_name(self):
+        actions.connect_all_by_dock_name()
+        self.view.close()
+
+    def _on_connect_by_node_name(self):
+        actions.connect_by_node_name()
+        self.view.close()
+
+    def _on_convert_to_dot(self):
+        actions.convert_to_dot()
+        self.view.close()
+
+    def _on_convert_all_to_dot(self):
+        actions.convert_all_to_dot()
+        self.view.close()
+
+    def _on_btn_remove_dock(self):
+        actions.remove_dock()
         self.view.close()

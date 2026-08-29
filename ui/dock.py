@@ -1,9 +1,35 @@
-import sys
+"""
+module: _dock.py
 
+description:
+
+"""
+
+# -----------------------------------------------------------
+# Built-in modules
+# -----------------------------------------------------------
+from __future__ import annotations
+
+# -----------------------------------------------------------
+# Third-party modules
+# -----------------------------------------------------------
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, \
-    QPushButton, QSpacerItem, QSizePolicy, QButtonGroup
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QSpacerItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+# -----------------------------------------------------------
+# internal modules
+# -----------------------------------------------------------
 
 
 class DockUI(QWidget):
@@ -28,27 +54,27 @@ class DockUI(QWidget):
         self.line_edit_tags.setPlaceholderText("add tags")
 
         self._layout_create = QVBoxLayout()
-        self.btn_create_dock = QPushButton('Create Dock')
-        self.btn_create_dock_plug = QPushButton('Create Dock and Plug')
-        self.btn_remove_dock = QPushButton('Remove Dock')
-        self.btn_remove_plug = QPushButton('Remove Plug')
+        self.btn_create_dock = QPushButton("Create Dock")
+        self.btn_create_dock_plug = QPushButton("Create Dock and Plug")
         self._layout_create.addWidget(self.btn_create_dock)
         self._layout_create.addWidget(self.btn_create_dock_plug)
-        div_spacer = QSpacerItem(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        div_spacer = QSpacerItem(
+            20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
+        )
         self._layout_create.addItem(div_spacer)
-        self._layout_create.addWidget(self.btn_remove_dock)
-        self._layout_create.addWidget(self.btn_remove_plug)
-        create_spacer = QSpacerItem(20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+        create_spacer = QSpacerItem(
+            20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding
+        )
         self._layout_create.addItem(create_spacer)
 
         self._layout_nodes = QVBoxLayout()
-        self.btn_self = QPushButton('Self')
-        # self.btn_noop = QPushButton('NoOp')
-        self.btn_dot = QPushButton('Dot')
+        self.btn_self = QPushButton("Self")
+        self.btn_dot = QPushButton("Dot")
         self._layout_nodes.addWidget(self.btn_self)
-        # self._layout_nodes.addWidget(self.btn_noop)
         self._layout_nodes.addWidget(self.btn_dot)
-        nodes_spacer = QSpacerItem(20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+        nodes_spacer = QSpacerItem(
+            20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding
+        )
         self._layout_nodes.addItem(nodes_spacer)
 
         self.btn_group = QButtonGroup()
@@ -57,7 +83,9 @@ class DockUI(QWidget):
 
         self._h_layout = QHBoxLayout()
         self._h_layout.addLayout(self._layout_create)
-        spacer = QSpacerItem(20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        spacer = QSpacerItem(
+            20, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
+        )
         self._h_layout.addItem(spacer)
         self._h_layout.addLayout(self._layout_nodes)
         self.line_edit_tags.setFixedHeight(24)
@@ -65,8 +93,9 @@ class DockUI(QWidget):
 
         self._layout_main.addWidget(self.line_edit_title)
         self._layout_main.addWidget(self.line_edit_tags)
-        # self._layout_main.addLayout(self._form_layout)
-        main_spacer = QSpacerItem(20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        main_spacer = QSpacerItem(
+            20, 8, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
+        )
         self._layout_main.addItem(main_spacer)
         self._layout_main.addLayout(self._h_layout)
 
@@ -79,12 +108,8 @@ class DockUI(QWidget):
         self._layout_create.setSpacing(0)
         self._layout_nodes.setSpacing(0)
         self.line_edit_title.setFocus()
-        # self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
-        # self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 20))
+        self.line_edit_title.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-
-if __name__ == '__main__':
-    app = QApplication(sys.argv)
-    window = DockUI()
-    window.show()
-    sys.exit(app.exec())
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.line_edit_title.setFocus()
