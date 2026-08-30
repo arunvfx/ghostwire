@@ -10,6 +10,7 @@ description:
 # -----------------------------------------------------------
 from enum import Enum
 
+
 # -----------------------------------------------------------
 # Third-party modules
 # -----------------------------------------------------------
@@ -35,9 +36,12 @@ DEFAULT_KNOBS_TO_ADD = {
     "node_name": "node name",
     "color": "color",
     "linked_count": "linked count",
+    "backdrop_name": "backdrops",
 }
 
 DOT_FONT_SIZE = 16
+BACKDROP_LABEL_MAX_LEN = 50
+ALL_FILTER = "All"
 
 EXCLUDED_NODES = ("BackdropNode", "Viewer", "StickyNote")
 

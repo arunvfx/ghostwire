@@ -23,6 +23,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
 # -----------------------------------------------------------
 # internal modules
 # -----------------------------------------------------------
+from constants import ALL_FILTER
 
 
 class DockListModel(QAbstractListModel):
@@ -46,6 +48,7 @@ class DockListModel(QAbstractListModel):
     TagsRole = Qt.ItemDataRole.UserRole + 3
     LinkedCountRole = Qt.ItemDataRole.UserRole + 4
     DockNodeRole = Qt.ItemDataRole.UserRole + 5
+    BackdropsRole = Qt.ItemDataRole.UserRole + 6
 
     def __init__(self, docks=None, parent=None):
         super().__init__(parent)
@@ -75,6 +78,8 @@ class DockListModel(QAbstractListModel):
             return dock.linked_count
         elif role == self.DockNodeRole:
             return dock.node
+        elif role == self.BackdropsRole:
+            return [b.strip() for b in (dock.backdrop or "").split(",") if b.strip()]
 
         return None
 
@@ -83,7 +88,7 @@ class DockFilterProxyModel(QSortFilterProxyModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._search_text = ""
-        self._active_tag = "All"
+        self._active_tag = ALL_FILTER
 
     def set_search_text(self, text: str):
         self._search_text = text.lower().strip()
@@ -102,8 +107,11 @@ class DockFilterProxyModel(QSortFilterProxyModel):
         tags = [
             tag.lower() for tag in (model.data(index, DockListModel.TagsRole) or [])
         ]
+        backdrops = [
+            b.lower() for b in (model.data(index, DockListModel.BackdropsRole) or [])
+        ]
 
-        if self._active_tag != "All" and self._active_tag.lower() not in tags:
+        if self._active_tag != ALL_FILTER and self._active_tag.lower() not in tags:
             return False
 
         if self._search_text:
@@ -111,18 +119,24 @@ class DockFilterProxyModel(QSortFilterProxyModel):
                 tag_query = self._search_text[1:]
                 return any(tag_query in tag for tag in tags)
 
+            if self._search_text.startswith("@"):
+                backdrop_query = self._search_text[1:]
+                return any(backdrop_query in bd for bd in backdrops)
+
             matches_name = self._search_text in name
             matches_class = self._search_text in node_class
             matches_tag = any(self._search_text in tag for tag in tags)
+            matches_backdrop = any(self._search_text in bd for bd in backdrops)
 
-            return matches_name or matches_class or matches_tag
+            return matches_name or matches_class or matches_tag or matches_backdrop
 
         return True
 
 
 class DockDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        return QSize(option.rect.width(), 44)
+        backdrops = index.data(DockListModel.BackdropsRole)
+        return QSize(option.rect.width(), 58 if backdrops else 44)
 
     def paint(self, painter, option, index):
         painter.save()
@@ -142,6 +156,7 @@ class DockDelegate(QStyledItemDelegate):
         name = index.data(DockListModel.NameRole)
         node_type = index.data(DockListModel.NodeTypeRole)
         tags = ", ".join(index.data(DockListModel.TagsRole))
+        backdrops = index.data(DockListModel.BackdropsRole)
         linked_count = index.data(DockListModel.LinkedCountRole)
 
         painter.setPen(QColor("#ffffff"))
@@ -155,12 +170,24 @@ class DockDelegate(QStyledItemDelegate):
         font = painter.font()
         font.setPointSize(8)
         painter.setFont(font)
-        subtitle = f"{node_type} • {tags}"
+        subtitle = f"{node_type} • {tags}" if tags else node_type
         painter.drawText(
-            rect.adjusted(10, 22, -80, -4),
+            rect.adjusted(10, 22, -80, -4 if not backdrops else -16),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             subtitle,
         )
+
+        if backdrops:
+            painter.setPen(QColor("#de841a"))
+            font.setItalic(True)
+            painter.setFont(font)
+            painter.drawText(
+                rect.adjusted(10, 38, -80, -2),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                "⌂ " + ", ".join(backdrops),
+            )
+            font.setItalic(False)
+            painter.setFont(font)
 
         badge_text = f"{linked_count} linked"
         badge_rect = QRect(rect.right() - 75, rect.top() + 12, 65, 20)
@@ -176,6 +203,8 @@ class DockDelegate(QStyledItemDelegate):
 
 class PlugUI(QWidget):
     dock_selected = Signal(object)
+    tag_filter_changed = Signal(str)
+    backdrop_filter_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -203,6 +232,14 @@ class PlugUI(QWidget):
         self._layout_filter.addWidget(self.btn_refresh)
         self._layout_main.addLayout(self._layout_filter)
 
+        self._layout_backdrop = QHBoxLayout()
+        backdrop_label = QLabel("Backdrop:")
+        backdrop_label.setStyleSheet("color: #888888;")
+        self.backdrop_combo = QComboBox()
+        self._layout_backdrop.addWidget(backdrop_label)
+        self._layout_backdrop.addWidget(self.backdrop_combo, 1)
+        self._layout_main.addLayout(self._layout_backdrop)
+
         self.tag_scroll = QScrollArea()
         self.tag_scroll.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -223,20 +260,24 @@ class PlugUI(QWidget):
 
         self.list_view = QListView()
         self.list_view.setItemDelegate(DockDelegate(self))
-        self.list_view.setUniformItemSizes(True)
+        self.list_view.setUniformItemSizes(False)
         self._layout_main.addWidget(self.list_view)
 
         self._set_properties()
         self._set_stylesheet()
         self._search.textChanged.connect(self.on_search_text_changed)
         self.list_view.doubleClicked.connect(self.on_item_selected)
+        self.backdrop_combo.currentTextChanged.connect(self.on_backdrop_changed)
 
         self.tag_buttons = []
 
     def _set_properties(self):
-        self._search.setPlaceholderText("Search dock title or type #tag ...")
+        self._search.setPlaceholderText(
+            "Search dock title, type #tag or @backdrop ..."
+        )
         self._layout_tags.setContentsMargins(0, 0, 0, 0)
         self._layout_filter.setContentsMargins(0, 0, 0, 0)
+        self._layout_backdrop.setContentsMargins(0, 4, 0, 4)
         self._layout_main.setSpacing(0)
         self._layout_header.setContentsMargins(0, 0, 0, 10)
         self._search.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -248,12 +289,29 @@ class PlugUI(QWidget):
             "border-radius: 6px;outline: none;}"
         )
 
-    def load_data(self, data):
-        self._set_model(data)
-        self.set_tags(data)
+    def load_data(self, docks, tags=None, backdrops=None):
+        """
+        full (re)population: dataset + filter chrome (tag pills, backdrop
+        combo). Use this on open/refresh. For just swapping the dataset
+        after a filter selection, use set_docks() instead so the chrome
+        doesn't rebuild/flicker.
+        """
+        self._set_model(docks)
+        self.set_tags(tags if tags is not None else sorted({t for d in docks for t in d.tags}))
+        self.set_backdrops(
+            backdrops if backdrops is not None else sorted(
+                {b for d in docks for b in [x.strip() for x in (d.backdrop or "").split(",") if x.strip()]})
+        )
 
-    def set_tags(self, raw_docks):
-        unique_tags = ["All"] + sorted({tag for item in raw_docks for tag in item.tags})
+    def set_docks(self, docks):
+        self._base_model.add_docks(docks)
+
+    def set_tags(self, tags):
+        for btn in self.tag_buttons:
+            btn.setParent(None)
+        self.tag_buttons = []
+
+        unique_tags = [ALL_FILTER] + list(tags)
 
         for tag in unique_tags:
             btn = QPushButton(tag)
@@ -279,6 +337,15 @@ class PlugUI(QWidget):
 
         self.tag_buttons[0].setChecked(True)
 
+    def set_backdrops(self, backdrops):
+        self.backdrop_combo.blockSignals(True)
+        self.backdrop_combo.clear()
+        self.backdrop_combo.addItem(ALL_FILTER)
+        self.backdrop_combo.addItems(list(backdrops))
+        self.backdrop_combo.blockSignals(False)
+        has_backdrops = bool(backdrops)
+        self.backdrop_combo.setEnabled(has_backdrops)
+
     def _set_model(self, data):
         self._base_model = DockListModel(data, parent=self)
         self._proxy_model = DockFilterProxyModel(self)
@@ -290,6 +357,18 @@ class PlugUI(QWidget):
             btn.setChecked(btn.text() == selected_tag)
 
         self._proxy_model.set_active_tag(selected_tag)
+
+        if selected_tag != ALL_FILTER:
+            self.backdrop_combo.blockSignals(True)
+            self.backdrop_combo.setCurrentIndex(0)
+            self.backdrop_combo.blockSignals(False)
+
+        self.tag_filter_changed.emit(selected_tag)
+
+    def on_backdrop_changed(self, selected_backdrop: str):
+        if selected_backdrop and selected_backdrop != ALL_FILTER:
+            self.filter_by_tag(ALL_FILTER)
+        self.backdrop_filter_changed.emit(selected_backdrop)
 
     def on_search_text_changed(self, text: str):
         self._proxy_model.set_search_text(text)

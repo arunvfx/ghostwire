@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Set
 
 # -----------------------------------------------------------
 # Third-party modules
@@ -25,15 +25,77 @@ from constants import (
     DOT_FONT_SIZE,
     EXCLUDED_NODES,
     READ_NODES,
-    Identifier,
+    Identifier
 )
 
-# global variables -------------------------------------------------
+#  ------------ GLOBAL VARIABLES ------------------------------------------------------------
 
 lock_callbacks = False
 
+# dock_id -> dock_node
 if "docks_cache" not in globals():
-    docks_cache = {}
+    docks_cache: Dict[str, nuke.Node] = {}
+
+# dock_id -> {plug_nodes}
+if 'plug_index' not in globals():
+    plug_index: Dict[str, Set[nuke.Node]] = {}
+
+# tag -> {dock_id}
+if 'tag_index' not in globals():
+    tag_index: Dict[str, Set[str]] = {}
+
+# backdrop_label -> {dock_id}
+if 'backdrop_index' not in globals():
+    backdrop_index: Dict[str, Set[str]] = {}
+
+# dock_name -> dock_id
+if 'name_index' not in globals():
+    name_index: Dict[str, Set[str]] = {}
+
+
+def _root_key() -> str:
+    """
+    to identify the nuke session
+
+    Returns: nuke root id or 'root'
+
+    """
+    try:
+        return str(id(nuke.root()))
+    except Exception:
+        return 'root'
+
+
+def _rid(value: str) -> str:
+    """
+    to prevent  dictionary  collision when multiple nuke scripts  are open simultaneously.
+
+    Args:
+        value: dock_name
+
+    Returns: "{"root_id": dock_name}"
+
+    """
+    return f"{_root_key()}:{value}"
+
+
+def _ensure_unique_dock_name(node: nuke.Node) -> None:
+    knobs = node.knobs()
+    if 'dock_name' not in knobs or 'dock_id' not in knobs:
+        return
+
+    dock_name = node['dock_name'].value()
+
+    if not dock_name:
+        return
+
+    dock_id = node['dock_id'].value()
+    existing_id = name_index.get(_rid(dock_name))
+
+    if not existing_id or existing_id == dock_id:
+        return
+
+
 
 
 @dataclass(kw_only=True)
@@ -335,15 +397,15 @@ def select_plug_nodes_by_dock_id() -> None:
 
     selected_node = selected_nodes[-1]
     if (
-        selected_node.knob("identifier")
-        and selected_node.knob("identifier").value() == Identifier.DOCK
+            selected_node.knob("identifier")
+            and selected_node.knob("identifier").value() == Identifier.DOCK
     ):
         dock_id = selected_node["dock_id"].value()
 
         for node in nuke.allNodes("Dot"):
             if (
-                node.knob("identifier")
-                and node.knob("identifier").value() == Identifier.PLUG
+                    node.knob("identifier")
+                    and node.knob("identifier").value() == Identifier.PLUG
             ):
                 if node["dock_id"].value() == dock_id:
                     node.setSelected(True)
@@ -371,9 +433,9 @@ def get_sibling_plugs(plug_dock_id: str) -> set[nuke.Node]:
     for node in nuke.allNodes("Dot"):
         identifier_knob = node.knob("identifier")
         if (
-            identifier_knob
-            and identifier_knob.value() == Identifier.PLUG
-            and node["dock_id"].value() == plug_dock_id
+                identifier_knob
+                and identifier_knob.value() == Identifier.PLUG
+                and node["dock_id"].value() == plug_dock_id
         ):
             plugs.add(node)
 
@@ -409,8 +471,8 @@ def connect_siblings_by_dock_name() -> None:
 
     selected_node = selected_nodes[-1]
     if (
-        selected_node.knob("identifier")
-        and selected_node.knob("identifier").value() == Identifier.PLUG
+            selected_node.knob("identifier")
+            and selected_node.knob("identifier").value() == Identifier.PLUG
     ):
         dock_name = selected_node["dock_name"].value()
 
@@ -472,7 +534,7 @@ def connect_by_node_name() -> None:
 
     selected_node = selected_nodes[-1]
     if selected_node.knob("identifier") and selected_node.knob(
-        "identifier"
+            "identifier"
     ).value() in (Identifier.PLUG, Identifier.DOCK):
         node_name = selected_node["node_name"].value()
 
@@ -532,7 +594,7 @@ def remove_dock():
 
     selected_node = selected_nodes[-1]
     if selected_node.knob("identifier") and selected_node.knob(
-        "identifier"
+            "identifier"
     ).value() in (Identifier.PLUG, Identifier.DOCK):
         for knob_name in DEFAULT_KNOBS_TO_ADD:
             knob = selected_node.knob(knob_name)
@@ -685,8 +747,8 @@ def on_plug_knob_changed() -> None:
             return
 
         if knob_name in (
-            "inputChange",
-            "dock_id",
+                "inputChange",
+                "dock_id",
         ):
             in_node = node.input(0)
             if not in_node:
@@ -803,7 +865,7 @@ def _hide_knobs(node: nuke.Node) -> None:
     """
     for knob in node.allKnobs():
         if knob.name() in DOT_DEFAULT_KNOBS or (
-            knob.Class() == "Tab_Knob" and knob.name() != "tab_ghostwire"
+                knob.Class() == "Tab_Knob" and knob.name() != "tab_ghostwire"
         ):
             knob.setFlag(0x0000000000000400)
 
@@ -859,13 +921,13 @@ def _tile_color(node: nuke.Node) -> int:
 
 
 def _set_dock_knobs_values(
-    node: nuke.Node,
-    id_: str,
-    title: str,
-    tag: str,
-    node_type: str,
-    node_name: str,
-    tile_color: str = "0",
+        node: nuke.Node,
+        id_: str,
+        title: str,
+        tag: str,
+        node_type: str,
+        node_name: str,
+        tile_color: str = "0",
 ) -> None:
     """
     set values to dock knobs.
