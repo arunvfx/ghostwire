@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import actions
 from constants import Identifier
-
 # -----------------------------------------------------------
 # internal modules
 # -----------------------------------------------------------
 from ui import main_ui
+
 
 # -----------------------------------------------------------
 # Third-party modules
@@ -50,7 +50,7 @@ class DPController:
             selected_node = selected_nodes[0]
 
             if actions.is_plug_node(selected_node) or actions.is_dock_node(
-                selected_node
+                    selected_node
             ):
                 self.view.set_mode(Identifier.HELPER.value)
 
@@ -77,6 +77,8 @@ class DPController:
         self.view.dock.btn_create_dock_plug.clicked.connect(
             self._on_create_dock_and_plug
         )
+        self.view.plug.tag_filter_changed.connect(self._on_tag_filter_changed)
+        self.view.plug.backdrop_filter_changed.connect(self._on_backdrop_filter_changed)
 
         self.view.plug.btn_refresh.clicked.connect(actions.rebuild_dock_cache)
         self.view.helper.btn_connect_siblings_by_name.clicked.connect(
@@ -121,6 +123,12 @@ class DPController:
     def _on_connect_all_by_dock_name(self):
         actions.connect_all_by_dock_name()
         self.view.close()
+
+    def _on_tag_filter_changed(self, tag_to_filter: str) -> None:
+        self.view.plug.set_docks(actions.all_docks(tag=tag_to_filter))
+
+    def _on_backdrop_filter_changed(self, backdrop_filter: str) -> None:
+        self.view.plug.set_docks(actions.all_docks(backdrop=backdrop_filter))
 
     def _on_connect_by_node_name(self):
         actions.connect_by_node_name()
