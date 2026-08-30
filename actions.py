@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List, Tuple, Set
+from typing import Dict, List, Tuple, Set, Optional
 
 # -----------------------------------------------------------
 # Third-party modules
@@ -25,7 +25,8 @@ from constants import (
     DOT_FONT_SIZE,
     EXCLUDED_NODES,
     READ_NODES,
-    Identifier
+    Identifier,
+    BACKDROP_LABEL_MAX_LENGTH
 )
 
 #  ------------ GLOBAL VARIABLES ------------------------------------------------------------
@@ -50,7 +51,23 @@ if 'backdrop_index' not in globals():
 
 # dock_name -> dock_id
 if 'name_index' not in globals():
-    name_index: Dict[str, Set[str]] = {}
+    name_index: Dict[str, str] = {}
+
+# invalidated on any tag change
+if '_all_tags_cache' not in globals():
+    _all_tags_cache: Optional[List[str]] = None
+
+# invalidated on any backdrop change
+if '_all_backdrops_cache' not in globals():
+    _all_backdrops_cache: Optional[List[str]] = None
+
+# dock_id -> last indexed tags
+if '_dock_tag_snapshot' not in globals():
+    _dock_tag_snapshot: Dict[str, Set[str]] = {}
+
+# dock_id -> lasty indexed backdrops
+if '_dock_backdrop_snapshot' not in globals():
+    _dock_backdrop_snapshot: Dict[str, Set[str]] = {}
 
 
 def _root_key() -> str:
@@ -96,8 +113,6 @@ def _ensure_unique_dock_name(node: nuke.Node) -> None:
         return
 
 
-
-
 @dataclass(kw_only=True)
 class Dock:
     dock_id: str
@@ -110,23 +125,219 @@ class Dock:
     node: nuke.Node = None
 
 
+#  ------------ TAGS / BACKDROP INDEXING ------------------------------------------------------------
+
+def _split_tags(value: str) -> List[str]:
+    """
+    split the tags by comma separated.
+    Args:
+        value: tag
+
+    Returns: list of tags.
+
+    """
+    return [tag.strip() for tag in value.split(",") if tag.strip()]
+
+
+def _index_dock(dock_id: str, node: nuke.Node) -> None:
+    global _all_backdrops_cache, _all_tags_cache
+
+    knobs = node.knobs()
+
+    tags = set(_split_tags(node['tags'].value())) if 'tags' in knobs else set()
+    backdrops = set(_split_tags(node['backdrop_name'].value())) if 'backdrop_name' in knobs else set()
+
+    key_dock_id = _rid(dock_id)
+    print('KEY DOICK ID: ', key_dock_id)
+
+    for tag in tags:
+        tag_index.setdefault(tag.lower(), set()).add(key_dock_id)
+
+    for backdrop in backdrops:
+        backdrop_index.setdefault(backdrop.lower(), set()).add(key_dock_id)
+
+    if 'dock_name' in knobs:
+        name_index[_rid(node['dock_name'].value())] = dock_id
+
+    _dock_tag_snapshot[key_dock_id] = tags
+    _dock_backdrop_snapshot[key_dock_id] = backdrops
+
+    if tags:
+        _all_tags_cache = None
+
+    if backdrops:
+        _all_backdrops_cache = None
+
+
+def _unindex_dock(dock_id: str) -> None:
+    global _all_backdrops_cache, _all_tags_cache
+
+    old_tags = _dock_tag_snapshot.pop(_rid(dock_id), set())
+    old_backdrops = _dock_backdrop_snapshot.pop(_rid(dock_id), set())
+
+    for tag in old_tags:
+        tag = tag.lower()
+        bucket = tag_index.get(tag)
+        if bucket:
+            bucket.discard(_rid(dock_id))
+            if not bucket:
+                del tag_index[tag]
+
+    for backdrop in old_backdrops:
+        bucket = backdrop_index.get(backdrop)
+        if bucket:
+            bucket.discard(_rid(dock_id))
+            if not bucket:
+                del backdrop_index[backdrop]
+
+    for name, d_id in list(name_index.items()):
+        if d_id == dock_id:
+            del name_index[name]
+
+    if old_tags:
+        _all_tags_cache = None
+
+    if old_backdrops:
+        _all_backdrops_cache = None
+
+
+def all_tags() -> List[str] | None:
+    """
+    return all tags.
+    Returns: list of tags
+
+    """
+    global _all_tags_cache
+
+    if not docks_cache:
+        rebuild_dock_cache()
+
+    if _all_tags_cache is None:
+        _all_tags_cache = sorted(tag_index.keys())
+
+    return _all_tags_cache
+
+
+def all_backdrops() -> List[str] | None:
+    """
+    all backdrops
+    Returns: list of backdrops
+
+    """
+    global _all_backdrops_cache
+
+    if not docks_cache:
+        rebuild_dock_cache()
+
+    if _all_backdrops_cache is None:
+        _all_backdrops_cache = sorted(backdrop_index.keys())
+
+    return _all_backdrops_cache
+
+
+def find_backdrop_for_node(node: nuke.Node) -> List[str]:
+    """
+    fnd the backdrop nodes having label which are under the dock node creation.
+    Args:
+        node: selected node
+
+    Returns: list of backdrops with labels under node.
+
+    """
+    try:
+        x, y = node.xpos(), node.ypos()
+        w, h = node.screenWidth(), node.screenHeight()
+    except ValueError:
+        return []
+
+    labels: List[str] = []
+
+    for backdrop in nuke.allNodes("BackdropNode"):
+        try:
+            bx = int(backdrop.xpos())
+            by = int(backdrop.ypos())
+            br = bx + int(backdrop["bdwidth"].value())
+            bt = by + int(backdrop["bdheight"].value())
+
+            if not (x >= bx and (x + w) <= br and y >= by and (y + h) <= bt):
+                continue
+
+            label = backdrop["label"].value()
+            if not label:
+                continue
+
+            label = label.split("\n")[0].strip()
+            label = re.sub(r"<[^<>]*>", "", label)
+            label = re.sub(r"\s+", " ", label).strip()
+
+            if label and len(label) <= BACKDROP_LABEL_MAX_LENGTH:
+                labels.append(label)
+        except (ValueError, TypeError, KeyError):
+            continue
+
+    return labels
+
+
+def refresh_dock_backdrops(node: nuke.Node) -> None:
+    if 'backdrop_name' not in node.knobs() or 'dock_id' not in node.knobs():
+        return
+
+    labels = find_backdrop_for_node(node)
+    node['backdrop_name'].setValue(', '.join(labels))
+    _index_dock(node['dock_id'].value(), node)
+
+
+def refresh_all_backdrops() -> None:
+    for node in list(docks_cache.values()):
+        if _is_node_valid(node):
+            refresh_dock_backdrops(node)
+
+
 def rebuild_dock_cache() -> None:
     """
     rebuild the global docks cache.
     Returns: None
 
     """
-    global docks_cache
-    new_cache = {}
+    global docks_cache, tag_index, backdrop_index, name_index
+    global _dock_tag_snapshot, _dock_backdrop_snapshot
+    global _all_tags_cache, _all_backdrops_cache
+
+    new_cache: Dict[str, nuke.Node] = {}
+    tag_index = {}
+    backdrop_index = {}
+    name_index = {}
+    _dock_backdrop_snapshot = {}
+    _dock_tag_snapshot = {}
+    _all_tags_cache = None
+    _all_backdrops_cache = None
 
     for node in nuke.allNodes():
         identifier = node.knob("identifier")
         if identifier and identifier.value() == Identifier.DOCK:
-            did_knob = node.knob("dock_id")
-            if did_knob and did_knob.value():
-                new_cache[did_knob.value()] = node
+            d_id_knob = node.knob("dock_id")
+            if d_id_knob and d_id_knob.value():
+                dock_id = d_id_knob.value()
+                new_cache[_rid(dock_id)] = node
+                _index_dock(dock_id, node)
 
     docks_cache = new_cache
+    _rebuild_plug_index()
+
+
+def _rebuild_plug_index() -> None:
+    global plug_index
+
+    new_index: Dict[str, Set[nuke.Node]] = {}
+
+    for node in nuke.allNodes('Dot'):
+        identifier = node.knob("identifier")
+        if identifier and identifier.value() == Identifier.PLUG:
+            dock_id_knob = node.knob("dock_id")
+            if dock_id_knob and dock_id_knob.value():
+                new_index.setdefault(_rid(dock_id_knob.value()), set()).add(node)
+
+    plug_index = new_index
 
 
 def all_docks(count: int = 0):
@@ -241,6 +452,9 @@ def is_dock_node_exists(node_name: str) -> Tuple[bool, nuke.Node]:
     rebuild_dock_cache()
 
     for dock_id, node in docks_cache.items():
+        if not _is_node_valid(node):
+            continue
+
         if node["dock_name"].value() == node_name:
             return True, node
 
@@ -293,8 +507,12 @@ def create_dock(title: str, tag: str, id_checked: int = 1) -> nuke.Node | None:
         node_active, id_, title, tag, node.Class(), node.name(), str(_tile_color(node))
     )
 
+    backdrops = find_backdrop_for_node(node_active)
+    node_active['backdrop_name'].setValue(', '.join(backdrops))
+
     global docks_cache
-    docks_cache[id_] = node_active
+    docks_cache[_rid(id_)] = node_active
+    _index_dock(id_, node_active)
 
     return node_active
 
@@ -311,12 +529,13 @@ def create_plug(dock_node: nuke.Node) -> nuke.Node | None:
     if not dock_node:
         return
 
-    # refresh_dock_node(dock_node)
-
     dot_node = _create_dot_node(dock_node)
     _add_dock_knobs(dot_node, True)
     _set_plug_knobs_values(dot_node, dock_node)
     dot_node.setInput(0, dock_node)
+
+    if 'dock_id' in dock_node.knobs():
+        plug_index.setdefault(_rid(dock_node['dock_id'].value()), set()).add(dot_node)
 
     return dot_node
 
@@ -370,14 +589,18 @@ def find_dock_by_id(dock_id: str) -> Dock | None:
 
     global docks_cache
 
-    node = docks_cache.get(dock_id)
+    node = docks_cache.get(_rid(dock_id))
 
     if _is_node_valid(node):
         return _node_to_dock(node)
 
+    if node is not None:
+        docks_cache.pop(_rid(dock_id), None)
+        _unindex_dock(dock_id)
+
     rebuild_dock_cache()
 
-    node = docks_cache.get(dock_id)
+    node = docks_cache.get(_rid(dock_id))
     if _is_node_valid(node):
         return _node_to_dock(node)
 
@@ -421,23 +644,30 @@ def get_read_name():
         return name.split(".", 1)[0].rsplit("_", 2)[0]
 
 
-def get_sibling_plugs(plug_dock_id: str) -> set[nuke.Node]:
+def get_sibling_plugs(plug_dock_id: str) -> Set[nuke.Node]:
     """
     get sibling plug nodes.
-    Returns: list of siblings.
+    Returns: set of siblings.
 
     """
 
-    plugs = set()
+    global plug_index
 
-    for node in nuke.allNodes("Dot"):
-        identifier_knob = node.knob("identifier")
-        if (
-                identifier_knob
-                and identifier_knob.value() == Identifier.PLUG
-                and node["dock_id"].value() == plug_dock_id
-        ):
+    if not plug_index and not docks_cache:
+        rebuild_dock_cache()
+
+    plug_nodes = plug_index.get(_rid(plug_dock_id), set())
+    plugs = set()
+    stale = set()
+
+    for node in plug_nodes:
+        if _is_node_valid(node):
             plugs.add(node)
+        else:
+            stale.add(node)
+
+    if stale:
+        plug_index[_rid(plug_dock_id)] = plug_nodes - stale
 
     return plugs
 
@@ -676,9 +906,17 @@ def on_destroy_plug() -> None:
 
     try:
         lock_callbacks = True
-        in_node = nuke.thisNode().input(0)
+        node = nuke.thisNode()
+
+        in_node = node.input(0)
         if in_node and in_node.knob("linked_count"):
             in_node["linked_count"].setValue(in_node["linked_count"].value() - 1)
+
+        dock_id_knob = node.knob("dock_id")
+        if dock_id_knob:
+            dock_id_plug = _rid(dock_id_knob.value())
+            if dock_id_plug in plug_index:
+                plug_index[dock_id_plug].discard(node)
 
     except Exception as error:
         print(f"Failed to destroy plug!, Error: {error}")
@@ -702,15 +940,15 @@ def on_destroy_dock() -> None:
     try:
         lock_callbacks = True
         node = nuke.thisNode()
-        if node.knob("dock_id"):
-            global docks_cache
-            try:
-                docks_cache.pop(node.knob("dock_id").value())
-            except Exception:
-                pass
+        dock_id_knob = node.knob("dock_id")
 
-    except Exception:
-        print("Failed to destroy plug!")
+        if dock_id_knob and dock_id_knob.value():
+            dock_id = dock_id_knob.value()
+            docks_cache.pop(_rid(dock_id), None)
+            _unindex_dock(dock_id)
+
+    except Exception as error:
+        print(f"Failed to destroy plug!, Error: {error}")
 
     finally:
         lock_callbacks = False
@@ -774,6 +1012,14 @@ def on_plug_knob_changed() -> None:
                     node["node_name"].setValue(in_node["node_name"].value())
                     node["tags"].setValue(in_node["tags"].value())
 
+                    if 'backdrop_name' in in_node.knobs():
+                        node['backdrop_name'].setValue(in_node['backdrop_name'].value())
+
+                    old_dock_id = node["dock_id"].value()
+                    if old_dock_id in plug_index:
+                        plug_index[old_dock_id].discard(node)
+                    plug_index.setdefault(in_node['dock_id'].value(), set()).add(node)
+
     except Exception as error:
         print(f"Plug knob changed callback failed, ERROR: {str(error)}")
 
@@ -809,10 +1055,22 @@ def on_dock_knob_changed() -> None:
 
         if knob_name == "name":
             node["dock_name"].setValue(node.name())
+            _index_dock(node['dock_id'].value(), node)
             return
 
         if knob_name == "tile_color":
             node["color"].setValue(str(_tile_color(node)))
+            return
+
+        if knob_name == 'tags':
+            dock_id = node["dock_id"].value()
+            _index_dock(dock_id, node)
+
+            new_tags = node["tags"].value()
+            for plug in get_sibling_plugs(dock_id):
+                if plug['tags'].value() != new_tags:
+                    plug['tags'].setValue(new_tags)
+
             return
 
         if knob_name == "showPanel":
@@ -893,6 +1151,11 @@ def _add_dock_knobs(node: nuke.Node, is_plug=False) -> None:
             string = nuke.String_Knob(knob_name, label)
             node.addKnob(string)
 
+    if is_plug:
+        auto_reconnect_knob = nuke.Boolean_Knob("auto_reconnect_by_name", "Auto-Reconnect by name if broken")
+        auto_reconnect_knob.setValue(True)
+        node.addKnob(auto_reconnect_knob)
+
 
 def _transfer_tile_color(src_node, target_node) -> None:
     """
@@ -951,6 +1214,7 @@ def _set_dock_knobs_values(
     node["node_name"].setValue(node_name)
     node["color"].setValue(tile_color)
     node["knobChanged"].setValue("import actions;actions.on_dock_knob_changed()")
+    node["onCreate"].setValue("import actions;actions.on_create_dock()")
     node["onDestroy"].setValue("import actions;actions.on_destroy_dock()")
     node["autolabel"].setValue("nuke.thisNode()['dock_name'].value()")
 
@@ -1010,13 +1274,9 @@ def _node_to_dock(node: nuke.Node) -> Dock:
         dock_name=node["dock_name"].value() if "dock_name" in node.knobs() else "",
         node_type=node["node_type"].value() if "node_type" in node.knobs() else "",
         tags=tags,
-        backdrop=node["backdrop_name"].value()
-        if "backdrop_name" in node.knobs()
-        else "",
+        backdrop=node["backdrop_name"].value() if "backdrop_name" in node.knobs() else "",
         color=node["color"].value() if "color" in node.knobs() else 0,
-        linked_count=node["linked_count"].value()
-        if "linked_count" in node.knobs()
-        else 0,
+        linked_count=node["linked_count"].value() if "linked_count" in node.knobs() else 0,
         node=node,
     )
 

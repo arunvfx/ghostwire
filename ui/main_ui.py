@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
 )
 
 import constants
-
 # -----------------------------------------------------------
 # internal modules
 # -----------------------------------------------------------
@@ -69,7 +68,7 @@ class DockAndPlug(QDialog):
             self.stacked.setCurrentWidget(self.plug)
 
         elif mode_type == constants.Identifier.HELPER:
-            self.resize(300, 220)
+            self.resize(320, 400)
             self.stacked.setCurrentWidget(self.helper)
 
     def keyPressEvent(self, event):
