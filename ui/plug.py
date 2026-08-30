@@ -317,20 +317,20 @@ class PlugUI(QWidget):
             btn = QPushButton(tag)
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("""
-                QPushButton {
-                    background-color: #242424;
-                    color: #888888;
-                    border-radius: 10px;
-                    padding: 3px 10px;
-                    border: 1px solid transparent;
-                }
-                QPushButton:hover { color: #ffffff; }
-                QPushButton:checked {
-                    background-color: #de841a;
-                    color: #ffffff;
-                }
-            """)
+            # btn.setStyleSheet("""
+            #     QPushButton {
+            #         background-color: #242424;
+            #         color: #888888;
+            #         border-radius: 10px;
+            #         padding: 3px 10px;
+            #         border: 1px solid transparent;
+            #     }
+            #     QPushButton:hover { color: #ffffff; }
+            #     QPushButton:checked {
+            #         background-color: #de841a;
+            #         color: #ffffff;
+            #     }
+            # """)
             btn.clicked.connect(lambda checked=False, t=tag: self.filter_by_tag(t))
             self._layout_tags.addWidget(btn)
             self.tag_buttons.append(btn)

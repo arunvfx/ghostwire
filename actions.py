@@ -26,7 +26,7 @@ from constants import (
     EXCLUDED_NODES,
     READ_NODES,
     Identifier,
-    BACKDROP_LABEL_MAX_LENGTH
+    BACKDROP_LABEL_MAX_LENGTH, ALL_FILTER
 )
 
 #  ------------ GLOBAL VARIABLES ------------------------------------------------------------
@@ -111,6 +111,14 @@ def _ensure_unique_dock_name(node: nuke.Node) -> None:
 
     if not existing_id or existing_id == dock_id:
         return
+
+    suffix = 2
+    candidate = f"{dock_name} ({suffix})"
+    while name_index.get(_rid(candidate)) not in (None, dock_id):
+        suffix += 1
+        candidate = f"{dock_name} ({suffix})"
+
+    node["dock_name"].setValue(candidate)
 
 
 @dataclass(kw_only=True)
@@ -340,7 +348,7 @@ def _rebuild_plug_index() -> None:
     plug_index = new_index
 
 
-def all_docks(count: int = 0):
+def all_docks(tag: str | None = None, backdrop: str | None = None) -> List[Dock]:
     global docks_cache
 
     if not docks_cache:
@@ -349,26 +357,32 @@ def all_docks(count: int = 0):
     if not docks_cache:
         return []
 
+    if tag and tag != ALL_FILTER:
+        dock_ids = set(tag_index.get(tag.lower(), set()))
+    elif backdrop and backdrop != ALL_FILTER:
+        dock_ids = set(backdrop_index.get(backdrop, set()))
+
+    else:
+        dock_ids = set(docks_cache.keys())
+
     docks = []
+    stales = []
 
-    try:
-        for node in docks_cache.values():
-            identifier = node.knob("identifier")
-            dock_name = node.knob("dock_name")
-            if not bool(identifier and dock_name):
-                continue
+    for dock_id in dock_ids:
+        node = docks_cache.get(dock_id)
 
-            if identifier.value() != Identifier.DOCK:
-                continue
+        if not _is_node_valid(node):
+            stales.append(dock_id)
+            continue
 
-            dock = _node_to_dock(node)
-            docks.append(dock)
-    except ValueError as error:
-        if count < 1:
-            rebuild_dock_cache()
-            return all_docks(count=1)
-        else:
-            print(f"ERROR ALL DOCK: {error}")
+        try:
+            docks.append(_node_to_dock(node))
+        except ValueError:
+            stales.append(dock_id)
+
+    for dock_id in stales:
+        docks_cache.pop(dock_id, None)
+        _unindex_dock(dock_id)
 
     return docks
 
@@ -688,6 +702,62 @@ def get_dock_by_name(name: str) -> nuke.Node | None:
         return node
 
 
+def _find_docks_by_name(dock_name: str) -> List[nuke.Node]:
+    """
+    find dock nodes by dock name.
+    Args:
+        dock_name: dock name to search
+
+    Returns: list of dock nodes
+
+    """
+    if not docks_cache:
+        rebuild_dock_cache()
+
+    matches = []
+    for node in docks_cache.values():
+        if not _is_node_valid(node):
+            continue
+
+        if node.knob('dock_name') and node.knob('dock_name').value() == dock_name:
+            matches.append(node)
+
+    return matches
+
+
+def _connect_plug_to_dock(plug_node: nuke.Node, dock_node: nuke.Node) -> None:
+    """
+    connect plug node to the dock node and adopts dock_id, tile_color.
+    Args:
+        plug_node: plug node
+        dock_node: dock node
+
+    Returns: None
+
+    """
+    plug_knobs = plug_node.knobs()
+    dock_knobs = dock_node.knobs()
+
+    old_dock_id = plug_node['dock_id'].value() if 'dock_id' in plug_knobs else ''
+    new_dock_id = dock_node['dock_id'].value() if 'dock_id' in dock_knobs else ''
+
+    if old_dock_id and old_dock_id != new_dock_id:
+        plug_index.get(_rid(old_dock_id), set()).discard(plug_node)
+
+    if new_dock_id:
+        if 'dock_id' in plug_knobs:
+            plug_node['dock_id'].setValue(new_dock_id)
+
+        plug_index.setdefault(_rid(new_dock_id), set()).add(plug_node)
+
+    if 'dock_name' in plug_knobs and 'dock_name' in dock_knobs:
+        plug_node['dock_name'].setValue(dock_node['dock_name'].value())
+
+    plug_node.setInput(0, dock_node)
+    plug_node['note_font_color'].setValue(0)
+    _transfer_tile_color(dock_node, plug_node)
+
+
 def connect_siblings_by_dock_name() -> None:
     """
     connect the plug node with same dock id to dock node with the same dock_name.
@@ -864,6 +934,35 @@ def refresh_dock_node(dock_node: nuke.Node) -> None:
     dock_node["dock_name"].setValue(in_node.name())
 
 
+def on_create_dock() -> None:
+    """
+    on create dock register the node to teh indices while pasting dock from an anotehr script.
+    Returns: None
+
+    """
+
+    global lock_callbacks
+    if lock_callbacks:
+        return
+
+    try:
+        lock_callbacks = True
+        node = nuke.thisNode()
+        dock_id = node["dock_id"].value() if 'dock_id' in node.knobs() else ''
+        if not dock_id:
+            return
+
+        _ensure_unique_dock_name(node)
+        docks_cache[_rid(dock_id)] = node
+        _index_dock(dock_id, node)
+
+    except Exception as error:
+        print(f"Failed to register dock on create!, Error: {error}")
+
+    finally:
+        lock_callbacks = False
+
+
 def on_create_plug() -> None:
     """
     on create plug, find the dock node by its id and connect to the input.
@@ -883,9 +982,22 @@ def on_create_plug() -> None:
         if dock:
             QTimer.singleShot(1, lambda: node.setInput(0, dock.node))
             dock.node["linked_count"].setValue(dock.linked_count + 1)
+
         else:
-            node["tile_color"].setValue(4294967295)
-            node["note_font_color"].setValue(4278190335)
+            reconnected = - False
+            auto_knob = node.knob('auto_reconnect_by_name')
+            if auto_knob and auto_knob.value() and node.knob('dock_name'):
+                matches = _find_docks_by_name(node['dock_name'].value())
+                if len(matches) == 1:
+                    QTimer.singleShot(1, lambda dock_node=matches[0]: _connect_plug_to_dock(node, dock_node))
+                    match_ = matches[0]
+                    match_['linked_count'].setValue(match_['linked_count'].value() + 1)
+
+                    reconnected = True
+
+            if not reconnected:
+                node["tile_color"].setValue(4294967295)
+                node["note_font_color"].setValue(4278190335)
 
     except Exception as error:
         print(f"Failed to create plug!, Error: {error}")
