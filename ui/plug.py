@@ -1,13 +1,14 @@
 """
 module: _plug.py
 
-description:
+description: Plug UI
 
 """
 
 # -----------------------------------------------------------
 # Built-in modules
 # -----------------------------------------------------------
+from __future__ import annotations
 
 # -----------------------------------------------------------
 # Third-party modules
@@ -35,14 +36,22 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
 # -----------------------------------------------------------
 # internal modules
 # -----------------------------------------------------------
 from constants import ALL_FILTER
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from smartwire.actions import Dock
 
 
 class DockListModel(QAbstractListModel):
+    """
+    Construct list model.
+    """
+
+    # custom user roles.
     NameRole = Qt.ItemDataRole.UserRole + 1
     NodeTypeRole = Qt.ItemDataRole.UserRole + 2
     TagsRole = Qt.ItemDataRole.UserRole + 3
@@ -79,26 +88,52 @@ class DockListModel(QAbstractListModel):
         elif role == self.DockNodeRole:
             return dock.node
         elif role == self.BackdropsRole:
-            return [b.strip() for b in (dock.backdrop or "").split(",") if b.strip()]
+            return [backdrop.strip() for backdrop in (dock.backdrop or "").split(",") if backdrop.strip()]
 
         return None
 
 
 class DockFilterProxyModel(QSortFilterProxyModel):
+    """
+    Proxy Model to filter by tag/backdrop
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._search_text = ""
         self._active_tag = ALL_FILTER
 
-    def set_search_text(self, text: str):
+    def set_search_text(self, text: str) -> None:
+        """
+        set search text
+        Args:
+            text: text to search
+
+        Returns: None
+
+        """
         self._search_text = text.lower().strip()
         self.invalidateFilter()
 
-    def set_active_tag(self, tag: str):
+    def set_active_tag(self, tag: str) -> None:
+        """
+        set active tag
+        Args:
+            tag: active tag
+
+        Returns: None
+
+        """
         self._active_tag = tag
         self.invalidateFilter()
 
-    def filterAcceptsRow(self, source_row, source_parent):
+    def filterAcceptsRow(self, source_row, source_parent) -> bool:
+        """
+        filter by name / tag / backdrop
+
+        Returns: is match found by name/class/tag/backdrop
+
+        """
         model = self.sourceModel()
         index = model.index(source_row, 0, source_parent)
 
@@ -108,7 +143,7 @@ class DockFilterProxyModel(QSortFilterProxyModel):
             tag.lower() for tag in (model.data(index, DockListModel.TagsRole) or [])
         ]
         backdrops = [
-            b.lower() for b in (model.data(index, DockListModel.BackdropsRole) or [])
+            backdrop.lower() for backdrop in (model.data(index, DockListModel.BackdropsRole) or [])
         ]
 
         if self._active_tag != ALL_FILTER and self._active_tag.lower() not in tags:
@@ -134,11 +169,25 @@ class DockFilterProxyModel(QSortFilterProxyModel):
 
 
 class DockDelegate(QStyledItemDelegate):
+    """
+    Customize the style for the listview
+    """
+
     def sizeHint(self, option, index):
         backdrops = index.data(DockListModel.BackdropsRole)
         return QSize(option.rect.width(), 58 if backdrops else 44)
 
     def paint(self, painter, option, index):
+        """
+        paint the name, tag, backdrop and linked count.
+        Args:
+            painter: QPainter
+            option: QStyleOptionViewItem
+            index: current index
+
+        Returns: None
+
+        """
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
@@ -202,6 +251,10 @@ class DockDelegate(QStyledItemDelegate):
 
 
 class PlugUI(QWidget):
+    """
+    plug search UI
+    """
+
     dock_selected = Signal(object)
     tag_filter_changed = Signal(str)
     backdrop_filter_changed = Signal(str)
@@ -235,9 +288,9 @@ class PlugUI(QWidget):
         self._layout_backdrop = QHBoxLayout()
         backdrop_label = QLabel("Backdrop:")
         backdrop_label.setStyleSheet("color: #888888;")
-        self.backdrop_combo = QComboBox()
+        self.cmb_backdrop = QComboBox()
         self._layout_backdrop.addWidget(backdrop_label)
-        self._layout_backdrop.addWidget(self.backdrop_combo, 1)
+        self._layout_backdrop.addWidget(self.cmb_backdrop, 1)
         self._layout_main.addLayout(self._layout_backdrop)
 
         self.tag_scroll = QScrollArea()
@@ -267,11 +320,16 @@ class PlugUI(QWidget):
         self._set_stylesheet()
         self._search.textChanged.connect(self.on_search_text_changed)
         self.list_view.doubleClicked.connect(self.on_item_selected)
-        self.backdrop_combo.currentTextChanged.connect(self.on_backdrop_changed)
+        self.cmb_backdrop.currentTextChanged.connect(self.on_backdrop_changed)
 
         self.tag_buttons = []
 
-    def _set_properties(self):
+    def _set_properties(self) -> None:
+        """
+        set ui properties
+        Returns: None
+
+        """
         self._search.setPlaceholderText(
             "Search dock title, type #tag or @backdrop ..."
         )
@@ -282,7 +340,12 @@ class PlugUI(QWidget):
         self._layout_header.setContentsMargins(0, 0, 0, 10)
         self._search.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-    def _set_stylesheet(self):
+    def _set_stylesheet(self) -> None:
+        """
+        set stylesheet for dialog and listview
+        Returns: None
+
+        """
         self.setStyleSheet(
             "QDialog{border: 1px solid #ffffff;border-radius: 5px;} "
             "QListView {background-color: #1e1e1e; border: 1px solid #2a2a2a;"
@@ -291,22 +354,43 @@ class PlugUI(QWidget):
 
     def load_data(self, docks, tags=None, backdrops=None):
         """
-        full (re)population: dataset + filter chrome (tag pills, backdrop
-        combo). Use this on open/refresh. For just swapping the dataset
-        after a filter selection, use set_docks() instead so the chrome
-        doesn't rebuild/flicker.
+        populate dock, tags and backdrop data
+        Args:
+            docks: docks
+            tags: tags
+            backdrops: backdrop
+
+        Returns:
+
         """
         self._set_model(docks)
-        self.set_tags(tags if tags is not None else sorted({t for d in docks for t in d.tags}))
+        self.set_tags(tags if tags is not None else sorted({tag for dock in docks for tag in dock.tags}))
         self.set_backdrops(
             backdrops if backdrops is not None else sorted(
-                {b for d in docks for b in [x.strip() for x in (d.backdrop or "").split(",") if x.strip()]})
+                {bd for dock in docks for bd in
+                 [bds.strip() for bds in (dock.backdrop or "").split(",") if bds.strip()]})
         )
 
-    def set_docks(self, docks):
+    def set_docks(self, docks: Dock) -> None:
+        """
+        add docks to the model.
+        Args:
+            docks:  Docks
+
+        Returns: None
+
+        """
         self._base_model.add_docks(docks)
 
-    def set_tags(self, tags):
+    def set_tags(self, tags) -> None:
+        """
+        load and add tags button
+        Args:
+            tags: tags
+
+        Returns: None
+
+        """
         for btn in self.tag_buttons:
             btn.setParent(None)
         self.tag_buttons = []
@@ -317,34 +401,46 @@ class PlugUI(QWidget):
             btn = QPushButton(tag)
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            # btn.setStyleSheet("""
-            #     QPushButton {
-            #         background-color: #242424;
-            #         color: #888888;
-            #         border-radius: 10px;
-            #         padding: 3px 10px;
-            #         border: 1px solid transparent;
-            #     }
-            #     QPushButton:hover { color: #ffffff; }
-            #     QPushButton:checked {
-            #         background-color: #de841a;
-            #         color: #ffffff;
-            #     }
-            # """)
+            self._set_tag_stylesheet(btn)
             btn.clicked.connect(lambda checked=False, t=tag: self.filter_by_tag(t))
             self._layout_tags.addWidget(btn)
             self.tag_buttons.append(btn)
 
         self.tag_buttons[0].setChecked(True)
 
+    @staticmethod
+    def _set_tag_stylesheet(btn) -> None:
+        """
+        add stylesheet for the tags
+        Args:
+            btn: btn to add style
+
+        Returns: NOne
+
+        """
+        btn.setStyleSheet("""
+            QPushButton {
+                background-color: #434343;
+                color: #888888;
+                border-radius: 10px;
+                padding: 3px 10px;
+                border: 1px solid transparent;
+            }
+            QPushButton:hover { color: #ffffff; }
+            QPushButton:checked {
+                background-color: #de841a;
+                color: #ffffff;
+            }
+        """)
+
     def set_backdrops(self, backdrops):
-        self.backdrop_combo.blockSignals(True)
-        self.backdrop_combo.clear()
-        self.backdrop_combo.addItem(ALL_FILTER)
-        self.backdrop_combo.addItems(list(backdrops))
-        self.backdrop_combo.blockSignals(False)
+        self.cmb_backdrop.blockSignals(True)
+        self.cmb_backdrop.clear()
+        self.cmb_backdrop.addItem(ALL_FILTER)
+        self.cmb_backdrop.addItems(list(backdrops))
+        self.cmb_backdrop.blockSignals(False)
         has_backdrops = bool(backdrops)
-        self.backdrop_combo.setEnabled(has_backdrops)
+        self.cmb_backdrop.setEnabled(has_backdrops)
 
     def _set_model(self, data):
         self._base_model = DockListModel(data, parent=self)
@@ -359,9 +455,9 @@ class PlugUI(QWidget):
         self._proxy_model.set_active_tag(selected_tag)
 
         if selected_tag != ALL_FILTER:
-            self.backdrop_combo.blockSignals(True)
-            self.backdrop_combo.setCurrentIndex(0)
-            self.backdrop_combo.blockSignals(False)
+            self.cmb_backdrop.blockSignals(True)
+            self.cmb_backdrop.setCurrentIndex(0)
+            self.cmb_backdrop.blockSignals(False)
 
         self.tag_filter_changed.emit(selected_tag)
 

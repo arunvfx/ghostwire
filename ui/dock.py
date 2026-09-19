@@ -27,12 +27,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+
 # -----------------------------------------------------------
 # internal modules
 # -----------------------------------------------------------
 
 
 class DockUI(QWidget):
+    """
+    Create Dock UI
+    """
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -101,7 +106,12 @@ class DockUI(QWidget):
 
         self._set_properties()
 
-    def _set_properties(self):
+    def _set_properties(self) -> None:
+        """
+        set ui properties
+        Returns:None
+
+        """
         self.btn_self.setCheckable(True)
         self.btn_dot.setCheckable(True)
         self.btn_self.setChecked(True)
@@ -111,5 +121,13 @@ class DockUI(QWidget):
         self.line_edit_title.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def showEvent(self, event):
+        """
+        set focus to title by default on show event
+        Args:
+            event: event
+
+        Returns: None
+
+        """
         super().showEvent(event)
         self.line_edit_title.setFocus()

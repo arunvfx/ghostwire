@@ -1,7 +1,7 @@
 """
 module: main_ui.py
 
-description:
+description: Main UI Composer
 
 """
 
@@ -9,6 +9,10 @@ description:
 # Built-in modules
 # -----------------------------------------------------------
 
+# -----------------------------------------------------------
+# internal modules
+# -----------------------------------------------------------
+import constants
 # -----------------------------------------------------------
 # Third-party modules
 # -----------------------------------------------------------
@@ -25,16 +29,21 @@ from PySide6.QtWidgets import (
     QGridLayout
 )
 
-import constants
-# -----------------------------------------------------------
-# internal modules
-# -----------------------------------------------------------
 from .dock import DockUI
 from .plug import PlugUI
 
 
 class DockAndPlug(QDialog):
-    def __init__(self, parent=None):
+    """
+    main user interface composer
+    """
+
+    def __init__(self, parent=None) -> None:
+        """
+        initializer
+        Args:
+            parent: None
+        """
         super().__init__(parent)
         self.resize(300, 220)
         self.current_mode = None
@@ -52,16 +61,30 @@ class DockAndPlug(QDialog):
         self._set_properties()
         self._set_stylesheet()
 
-    def _set_properties(self):
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 40))
-        self._layout.setContentsMargins(0, 0, 0, 0)
+    def _set_properties(self) -> None:
+        """
+        set ui properties
+        Returns: None
 
-    def set_mode(self, mode_type: str):
+        """
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self.dock.setWindowTitle('Create Dock')
+        self.plug.setWindowTitle('Create Plug')
+        self.helper.setWindowTitle('Helpers')
+
+    def set_mode(self, mode_type: str) -> None:
+        """
+        set mode
+        Args:
+            mode_type: DOCK | PLUG | HELPER
+
+        Returns: None
+
+        """
         self.current_mode = mode_type
         if mode_type == constants.Identifier.DOCK:
-            self.resize(300, 220)
+            self.stacked.resize(300, 220)
             self.stacked.setCurrentWidget(self.dock)
 
         elif mode_type == constants.Identifier.PLUG:
@@ -73,7 +96,7 @@ class DockAndPlug(QDialog):
             self.stacked.setCurrentWidget(self.helper)
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Tab:
+        if event.key() == Qt.Key.Key_F8:
             if self.current_mode == constants.Identifier.DOCK:
                 new_mode = constants.Identifier.PLUG.value
             elif self.current_mode == constants.Identifier.PLUG:
@@ -86,11 +109,41 @@ class DockAndPlug(QDialog):
         else:
             super().keyPressEvent(event)
 
-    def _set_stylesheet(self):
+    def _set_stylesheet(self) -> None:
+        """
+        add stylesheet
+        Returns: None
+
+        """
         self.setStyleSheet("QDialog{border: 1px solid #ffffff;border-radius: 5px;}")
+
+    def set_context(self, popup=True):
+        """
+        set properties to make popup ui.
+        Args:
+            popup: popup
+
+        Returns: None
+
+        """
+        if popup:
+            self.move(QPoint(QCursor.pos().x() - 100, QCursor.pos().y() - 150))
+            self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Popup)
+
+        else:
+            self.setWindowFlags(Qt.WindowType.Window)
 
 
 def _group_header(title: str, color: str = '#888888') -> QLabel:
+    """
+    create header and apply stylesheet for the helpers.
+    Args:
+        title: title
+        color: color to apply
+
+    Returns: QLabel
+
+    """
     label = QLabel(title.upper())
     font = QFont()
     font.setPointSize(8)
@@ -101,6 +154,10 @@ def _group_header(title: str, color: str = '#888888') -> QLabel:
 
 
 class ConnectorHelper(QWidget):
+    """
+    Helper Widget
+    """
+
     def __init__(self):
         super().__init__()
         self._layout_main = QVBoxLayout(self)
@@ -131,6 +188,12 @@ class ConnectorHelper(QWidget):
         self.btn_connect_by_node_name = QPushButton('By Node Name')
         reconnect_grid_layout.addWidget(self.btn_connect_by_node_name, 1, 0, 1, 2)
 
+        self.btn_redirect_plug_to_dock = QPushButton('Selected → Dock')
+        reconnect_grid_layout.addWidget(self.btn_redirect_plug_to_dock, 2, 0)
+
+        self.btn_redirect_plug_grp = QPushButton('Redirect Group → Dock')
+        reconnect_grid_layout.addWidget(self.btn_redirect_plug_grp, 2, 1)
+
         self._label_plug_actions = _group_header('Plug Actions')
         self._layout_main.addWidget(self._label_plug_actions)
 
@@ -140,11 +203,14 @@ class ConnectorHelper(QWidget):
         self.btn_plug_select_similar = QPushButton('Select Similar')
         plug_actions_grid_layout.addWidget(self.btn_plug_select_similar, 0, 0)
 
-        self.btn_plug_zoom_to_sibling = QPushButton('Zoom To Sibling')
-        plug_actions_grid_layout.addWidget(self.btn_plug_zoom_to_sibling, 0, 1)
-
         self.btn_duplicate_plug = QPushButton('Duplicate Plug')
-        plug_actions_grid_layout.addWidget(self.btn_duplicate_plug, 1, 0, 1, 2)
+        plug_actions_grid_layout.addWidget(self.btn_duplicate_plug, 0, 1)
+
+        self.btn_plug_zoom_to_sibling = QPushButton('Zoom To Sibling')
+        plug_actions_grid_layout.addWidget(self.btn_plug_zoom_to_sibling, 1, 0)
+
+        self.btn_zoom_toggle_dock_plug = QPushButton('Zoom Plug ⟷ Dock')
+        plug_actions_grid_layout.addWidget(self.btn_zoom_toggle_dock_plug, 1, 1)
 
         self._label_maintenance = _group_header('Maintenance')
         self._layout_main.addWidget(self._label_maintenance)
@@ -171,3 +237,7 @@ class ConnectorHelper(QWidget):
         danger_grid_layout.addWidget(self.btn_remove_dock, 1, 0, 1, 2)
 
         self._layout_main.addStretch()
+
+    def update_ui(self, has_plug_and_dock: bool = False) -> None:
+        self.btn_redirect_plug_grp.setEnabled(has_plug_and_dock)
+        self.btn_redirect_plug_to_dock.setEnabled(has_plug_and_dock)

@@ -37,11 +37,13 @@ DEFAULT_KNOBS_TO_ADD = {
     "color": "color",
     "linked_count": "linked count",
     "backdrop_name": "backdrops",
+    "auto_reconnect_by_name": "Auto-Reconnect by name if broken"
 }
 
 DOT_FONT_SIZE = 16
 BACKDROP_LABEL_MAX_LENGTH = 50
 ALL_FILTER = "All"
+AUTO_RECONNECT_BY_NAME = True
 
 EXCLUDED_NODES = ("BackdropNode", "Viewer", "StickyNote")
 
@@ -54,3 +56,4 @@ DOT_DEFAULT_KNOBS = {
 }
 
 READ_NODES = ("Read", "DeepRead", "GeoImport", "ReadGeo2")
+CONTAINER_NODES = ('Group', 'LiveGroup', 'Precomp')
