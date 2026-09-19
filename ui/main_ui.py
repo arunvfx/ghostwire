@@ -67,6 +67,8 @@ class DockAndPlug(QDialog):
         Returns: None
 
         """
+        self.setObjectName(constants.APP_NAME)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self.dock.setWindowTitle('Create Dock')

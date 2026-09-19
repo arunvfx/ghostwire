@@ -29,7 +29,8 @@ from constants import (
     DOT_DEFAULT_KNOBS,
     DOT_FONT_SIZE,
     AUTO_RECONNECT_BY_NAME,
-    CONTAINER_NODES
+    CONTAINER_NODES,
+    APP_NAME
 )
 
 
@@ -1076,7 +1077,7 @@ def convert_to_dot(nodes: List[nuke.Node] | None = None, message='') -> None:
 
             node.removeKnob(knob)
 
-        node.removeKnob(node.knob("tab_ghostwire"))
+        node.removeKnob(node.knob(f"tab_{APP_NAME}"))
         node["onCreate"].setValue("")
         node["onDestroy"].setValue("")
         node["autolabel"].setValue("")
@@ -1253,7 +1254,7 @@ def remove_dock() -> None:
             if knob:
                 selected_node.removeKnob(knob)
 
-        selected_node.removeKnob(selected_node["tab_ghostwire"])
+        selected_node.removeKnob(selected_node[f"tab_{APP_NAME}"])
 
         selected_node["onCreate"].setValue("")
         selected_node["onDestroy"].setValue("")
@@ -1645,7 +1646,7 @@ def _hide_knobs(node: nuke.Node) -> None:
     """
     for knob in node.allKnobs():
         if knob.name() in DOT_DEFAULT_KNOBS or (
-                knob.Class() == "Tab_Knob" and knob.name() != "tab_ghostwire"
+                knob.Class() == "Tab_Knob" and knob.name() != f"tab_{APP_NAME}"
         ):
             knob.setFlag(0x0000000000000400)
 
@@ -1660,7 +1661,7 @@ def _add_dock_knobs(node: nuke.Node, is_plug=False) -> None:
 
     """
 
-    tab = nuke.Tab_Knob("tab_ghostwire", "GhostWire")
+    tab = nuke.Tab_Knob(f"tab_{APP_NAME}", APP_NAME)
     node.addKnob(tab)
 
     for knob_name, label in DEFAULT_KNOBS_TO_ADD.items():
