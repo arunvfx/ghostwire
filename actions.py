@@ -877,7 +877,7 @@ def connect_all_by_dock_name() -> None:
 
     try:
         for plug_set in list(cache_holder.plug_index.values()):
-                for plug in list(plug_set):
+            for plug in list(plug_set):
                 if not _is_node_valid(plug) or plug.input(0):
                     continue
                 if plug.knob('dock_name') is None:
