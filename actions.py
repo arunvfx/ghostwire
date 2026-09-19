@@ -875,21 +875,25 @@ def connect_all_by_dock_name() -> None:
 
     name_matches_cache: Dict[str, List[nuke.Node]] = {}
 
-    for plug_set in list(cache_holder.plug_index.values()):
-        for plug in list(plug_set):
-            if not _is_node_valid(plug) or plug.input(0):
-                continue
-            if plug.knob('dock_name') is None:
-                continue
+    try:
+        for plug_set in list(cache_holder.plug_index.values()):
+                for plug in list(plug_set):
+                if not _is_node_valid(plug) or plug.input(0):
+                    continue
+                if plug.knob('dock_name') is None:
+                    continue
 
-            dock_name = plug["dock_name"].value()
-            cache_key = f'{_group_context_key(plug)}:{dock_name}'
-            if cache_key not in name_matches_cache:
-                name_matches_cache[cache_key] = _find_docks_by_name(dock_name, plug)
+                dock_name = plug["dock_name"].value()
+                cache_key = f'{_group_context_key(plug)}:{dock_name}'
+                if cache_key not in name_matches_cache:
+                    name_matches_cache[cache_key] = _find_docks_by_name(dock_name, plug)
 
-            matches = name_matches_cache[cache_key]
-            if len(matches) == 1:
-                _connect_plug_to_dock(plug, matches[0])
+                matches = name_matches_cache[cache_key]
+                if len(matches) == 1:
+                    _connect_plug_to_dock(plug, matches[0])
+
+    except ValueError:
+        print('Value Error : failed to cnnect all by dock name!')
 
 
 def get_selected_nodes(class_name: str | None = None) -> List[nuke.Node]:
