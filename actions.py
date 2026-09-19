@@ -1293,7 +1293,7 @@ def refresh_dock_node(dock_node: nuke.Node) -> None:
     dock_node["dock_name"].setValue(in_node.name())
 
 
-@nundoable
+@undoable
 def on_create_dock() -> None:
     """
     on create dock register the node to teh indices while pasting dock from an anotehr script.
