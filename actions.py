@@ -1368,6 +1368,9 @@ def _resolve_plug_connections(node: nuke.Node, dock_id: str) -> None:
             _connect_plug_to_dock(node, matches[0])
             reconnected = True
 
+    if not reconnected:
+        _update_error_tile_color(node)
+
 
 def _update_error_tile_color(node):
     node["tile_color"].setValue(4294967295)
