@@ -565,8 +565,6 @@ def is_dock_node_exists(node_name: str) -> Tuple[bool, nuke.Node]:
     Returns: tuple(is_exists, node)
 
     """
-    # rebuild_dock_cache()
-
     prefix = f'{_group_context_key()}:'
 
     for dock_id, node in cache_holder.docks_cache.items():
@@ -577,7 +575,7 @@ def is_dock_node_exists(node_name: str) -> Tuple[bool, nuke.Node]:
         if not _is_node_valid(node):
             continue
 
-        if node["dock_name"].value() == node_name:
+        if node.knob("dock_name") and node["dock_name"].value() == node_name:
             return True, node
 
     return False, None
@@ -719,11 +717,11 @@ def find_dock_by_id(dock_id: str, context_node: nuke.Node | None = None) -> Dock
         cache_holder.docks_cache.pop(key_dock_id, None)
         _unindex_dock(dock_id, context_node)
 
-    rebuild_dock_cache()
-
-    node = cache_holder.docks_cache.get(key_dock_id)
-    if _is_node_valid(node):
-        return _node_to_dock(node)
+    if not cache_holder.docks_cache:
+        rebuild_dock_cache()
+        node = cache_holder.docks_cache.get(key_dock_id)
+        if _is_node_valid(node):
+            return _node_to_dock(node)
 
     return None
 
@@ -876,8 +874,6 @@ def connect_all_by_dock_name() -> None:
         rebuild_dock_cache()
 
     name_matches_cache: Dict[str, List[nuke.Node]] = {}
-
-    print(cache_holder.plug_index)
 
     for plug_set in list(cache_holder.plug_index.values()):
         for plug in list(plug_set):
@@ -1061,14 +1057,24 @@ def convert_to_dot(nodes: List[nuke.Node] | None = None, message='') -> None:
         return
 
     for node in nodes:
-        if not node.knob("identifier"):
+
+        identifier_knob = node.knob("identifier")
+        dock_id_knob = node.knob("dock_id")
+        if not identifier_knob:
             continue
 
-        in_node = node.input(0)
-        if in_node and in_node.knob('identifier') and in_node.knob('identifier').value() == Identifier.DOCK:
-            _decrement_linked_count(in_node)
+        if identifier_knob and identifier_knob.value() == Identifier.DOCK and dock_id_knob and dock_id_knob.value():
+            dock_id = dock_id_knob.value()
+            cache_holder.docks_cache.pop(_rid(dock_id, node), None)
+            _unindex_dock(dock_id, node)
 
-        cache_holder.plug_index.get(_rid(node.knob("dock_id").value(), node), set()).discard(node)
+        elif identifier_knob and identifier_knob.value() == Identifier.PLUG and dock_id_knob and dock_id_knob.value():
+            in_node = node.input(0)
+
+            if in_node and in_node.knob('identifier') and in_node.knob('identifier').value() == Identifier.DOCK:
+                _decrement_linked_count(in_node)
+
+            cache_holder.plug_index.get(_rid(dock_id_knob.value(), node), set()).discard(node)
 
         for knob_name in DEFAULT_KNOBS_TO_ADD.keys():
             knob = node.knob(knob_name)
@@ -1287,6 +1293,7 @@ def refresh_dock_node(dock_node: nuke.Node) -> None:
     dock_node["dock_name"].setValue(in_node.name())
 
 
+@nundoable
 def on_create_dock() -> None:
     """
     on create dock register the node to teh indices while pasting dock from an anotehr script.
@@ -1334,28 +1341,32 @@ def on_create_plug() -> None:
         if dock_id:
             cache_holder.plug_index.setdefault(_rid(dock_id, node), set()).add(node)
 
-        dock = find_dock_by_id(dock_id, node)
-        if dock:
-            QTimer.singleShot(1, lambda: node.setInput(0, dock.node))
-            _increment_linked_count(dock)
-
-        else:
-            reconnected = False
-            auto_knob = node.knob('auto_reconnect_by_name')
-            if auto_knob and auto_knob.value() and node.knob('dock_name'):
-                matches = _find_docks_by_name(node['dock_name'].value(), node)
-                if len(matches) == 1:
-                    QTimer.singleShot(1, lambda dock_node=matches[0]: _connect_plug_to_dock(node, dock_node))
-                    reconnected = True
-
-            if not reconnected:
-                _update_error_tile_color(node)
+        QTimer.singleShot(1, lambda: _resolve_plug_connections(node, dock_id))
 
     except Exception as error:
-        print(f"Failed to create plug!, Error: {error}")
+        log.warning(f"Failed to create plug!, Error: {error}")
 
     finally:
         cache_holder.lock_callbacks = False
+
+
+def _resolve_plug_connections(node: nuke.Node, dock_id: str) -> None:
+    if not _is_node_valid(node):
+        return
+
+    dock = find_dock_by_id(dock_id, node)
+    if dock:
+        node.setInput(0, dock.node)
+        _increment_linked_count(dock)
+        return
+
+    reconnected = False
+    auto_knob = node.knob('auto_reconnect_by_name')
+    if auto_knob and auto_knob.value() and node.knob('dock_name'):
+        matches = _find_docks_by_name(node['dock_name'].value(), node)
+        if len(matches) == 1:
+            _connect_plug_to_dock(node, matches[0])
+            reconnected = True
 
 
 def _update_error_tile_color(node):
@@ -1413,8 +1424,6 @@ def on_destroy_dock() -> None:
             dock_id = dock_id_knob.value()
             cache_holder.docks_cache.pop(_rid(dock_id, node), None)
             _unindex_dock(dock_id, node)
-
-
 
     except Exception as error:
         print(f"Failed to destroy dock!, Error: {error}")
@@ -1651,6 +1660,7 @@ def _hide_knobs(node: nuke.Node) -> None:
             knob.setFlag(0x0000000000000400)
 
 
+@undoable
 def _add_dock_knobs(node: nuke.Node, is_plug=False) -> None:
     """
     add dock knobs
